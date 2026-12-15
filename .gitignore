@@ -15,3 +15,5 @@ captures/
 .DS_Store
 # graphify cache (le rapport et le graphe sont commités)
 graphify-out/cache/
+# worktrees des sous-agents
+.claude/worktrees/
