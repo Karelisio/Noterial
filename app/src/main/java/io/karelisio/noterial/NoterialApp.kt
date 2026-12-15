@@ -10,6 +10,7 @@ import io.karelisio.noterial.data.BackupDao
 import io.karelisio.noterial.data.NoterialDb
 import io.karelisio.noterial.data.TextDao
 import io.karelisio.noterial.rhyme.Lexique
+import io.karelisio.noterial.widget.IdeaWidget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -52,6 +53,7 @@ object AppGraph {
         lexique = Lexique(context)
         memosRoot = File(context.filesDir, "memos")
         Backup.init(context, db)
+        IdeaWidget.observe(context)
         scope.launch {
             dao.purge(System.currentTimeMillis() - 30L * 24 * 3600 * 1000)
             deleteOrphanMemos()

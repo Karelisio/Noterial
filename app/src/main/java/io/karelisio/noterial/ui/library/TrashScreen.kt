@@ -24,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,7 +37,11 @@ import io.karelisio.noterial.AppGraph
 import io.karelisio.noterial.audio.deleteOrphanMemos
 import io.karelisio.noterial.audio.memoDir
 import io.karelisio.noterial.data.LibraryItem
+import io.karelisio.noterial.audio.rememberReducedMotion
 import io.karelisio.noterial.ui.EmptyState
+import io.karelisio.noterial.ui.RATURE_MS
+import io.karelisio.noterial.ui.rature
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private const val DAY = 24L * 3600 * 1000
@@ -47,13 +52,26 @@ fun TrashScreen(onBack: () -> Unit) {
     val items by remember { dao.observeTrash() }.collectAsStateWithLifecycle(null)
     var confirmEmpty by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf<LibraryItem?>(null) }
+    var striking by remember { mutableStateOf(emptySet<String>()) } // textes en train d'être raturés
+    var emptying by remember { mutableStateOf(false) }
+    val reduced = rememberReducedMotion()
+    // Vider : toutes les cartes affichées sont raturées ensemble, puis la corbeille est purgée d'un coup.
+    LaunchedEffect(emptying) {
+        if (!emptying) return@LaunchedEffect
+        AppGraph.scope.launch { // va au bout même si l'écran est quitté
+            if (!reduced) delay(RATURE_MS)
+            dao.purge(Long.MAX_VALUE)
+            deleteOrphanMemos()
+        }.join()
+        emptying = false
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("Corbeille") },
                 navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Retour") } },
-                actions = { if (!items.isNullOrEmpty()) TextButton({ confirmEmpty = true }) { Text("Vider") } },
+                actions = { if (!items.isNullOrEmpty() && !emptying) TextButton({ confirmEmpty = true }) { Text("Vider") } },
             )
         },
     ) { padding ->
@@ -64,7 +82,7 @@ fun TrashScreen(onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (list.isEmpty()) {
-                item { EmptyState(Icons.Outlined.DeleteOutline, "La corbeille est vide", "Les textes supprimés y restent 30 jours avant de disparaître.") }
+                item(key = "empty") { EmptyState(Icons.Outlined.DeleteOutline, "La corbeille est vide", "Rien à regretter ici. Les textes supprimés y restent 30 jours avant de disparaître.") }
             } else item {
                 Text(
                     "Les textes sont supprimés définitivement 30 jours après leur mise à la corbeille.",
@@ -74,7 +92,19 @@ fun TrashScreen(onBack: () -> Unit) {
                 )
             }
             items(list, key = { it.text.id }) { item ->
-                TextCard(item, onClick = null, maxLines = 4, modifier = Modifier.animateItem()) {
+                val id = item.text.id
+                TextCard(
+                    item,
+                    onClick = null,
+                    maxLines = 4,
+                    modifier = Modifier.animateItem().rature(emptying || id in striking) {
+                        if (emptying) return@rature
+                        AppGraph.scope.launch {
+                            dao.hardDelete(id)
+                            memoDir(id).deleteRecursively()
+                        }
+                    },
+                ) {
                     val left = 30 - (System.currentTimeMillis() - (item.text.deletedAt ?: 0)) / DAY
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(
@@ -101,24 +131,14 @@ fun TrashScreen(onBack: () -> Unit) {
         "Tous les textes de la corbeille seront supprimés définitivement.",
         "Vider",
         onDismiss = { confirmEmpty = false },
-    ) {
-        AppGraph.scope.launch {
-            dao.purge(Long.MAX_VALUE)
-            deleteOrphanMemos()
-        }
-    }
+    ) { emptying = true }
     confirmDelete?.let { item ->
         ConfirmDialog(
             "Supprimer définitivement ?",
             "« ${item.text.title.ifBlank { "Sans titre" }} » sera perdu pour de bon.",
             "Supprimer",
             onDismiss = { confirmDelete = null },
-        ) {
-            AppGraph.scope.launch {
-                dao.hardDelete(item.text.id)
-                memoDir(item.text.id).deleteRecursively()
-            }
-        }
+        ) { striking = striking + item.text.id }
     }
 }
 

@@ -83,6 +83,13 @@ object RhymeEngine {
         return Analysis(groups, syllables)
     }
 
+    /**
+     * Rimes nées entre deux analyses ([Analysis.groups]) : groupes dont aucun mot ne rimait encore,
+     * c'est-à-dire une sonorité qui vient d'atteindre deux mots. Un groupe qui grossit n'en fait pas partie.
+     */
+    fun newRhymes(before: Map<String, Int>, after: Map<String, Int>): List<Set<String>> =
+        after.entries.groupBy({ it.value }, { it.key }).values.map { it.toSet() }.filter { g -> g.none { it in before } }
+
     /** Mot sous le curseur (ou juste avant), sinon null. */
     fun wordAt(text: CharSequence, cursor: Int): IntRange? =
         WORD.findAll(text).firstOrNull { cursor in it.range.first..it.range.last + 1 }?.range

@@ -45,6 +45,7 @@ import io.karelisio.noterial.ui.editor.EditorScreen
 import io.karelisio.noterial.ui.library.LibraryScreen
 import io.karelisio.noterial.ui.library.TrashScreen
 import io.karelisio.noterial.ui.theme.NoterialTheme
+import io.karelisio.noterial.widget.EXTRA_TEXT
 import kotlinx.serialization.Serializable
 import java.util.UUID
 
@@ -65,6 +66,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         val open = intent.getStringExtra(Backup.EXTRA_OPEN)
+        val openText = if (savedInstanceState != null) null else intent.getStringExtra(EXTRA_TEXT) // widget
         // Fichier reçu par Partager ou Ouvrir avec (sauvegarde ColorNote) ; pas de nouvel import à la recréation.
         val shared = if (savedInstanceState != null) null else when (intent.action) {
             Intent.ACTION_SEND -> IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
@@ -74,7 +76,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) Updater.check(force = false)
         setContent {
             NoterialTheme {
-                NoterialNav(open, shared?.toString())
+                NoterialNav(open, shared?.toString(), openText)
                 UpdateSheet()
             }
         }
@@ -82,11 +84,12 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun NoterialNav(open: String?, shared: String?) {
+private fun NoterialNav(open: String?, shared: String?, openText: String?) {
     val nav = rememberNavController()
     // Notification de sauvegarde : ouvre Réglages › Sauvegarde.
     LaunchedEffect(Unit) { if (open == Backup.OPEN_BACKUP) nav.navigate(Settings) }
     LaunchedEffect(Unit) { if (shared != null) nav.navigate(ImportColorNote(shared)) }
+    LaunchedEffect(Unit) { if (openText != null) nav.navigate(Editor(openText)) }
     val motion = MaterialTheme.motionScheme
     // Ignore les doubles appuis pendant une transition (l'écran courant n'est plus RESUMED).
     fun NavBackStackEntry.go(route: Any) {

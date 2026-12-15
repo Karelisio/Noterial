@@ -1,3 +1,7 @@
 <resources>
     <string name="app_name">Noterial</string>
+    <string name="widget_description">Note une idée en un geste et retrouve tes derniers textes.</string>
+    <string name="widget_name">Idée rapide</string>
+    <string name="widget_preview_1">Néons à l\'aube\nLa ville dort, moi j\'écris sous les néons</string>
+    <string name="widget_preview_2">Idée du 3 mars\nUn refrain qui tourne comme un vinyle</string>
 </resources>

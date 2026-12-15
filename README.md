@@ -60,6 +60,11 @@ Sur un nouveau téléphone, reconnecte-toi au même dépôt : tout revient.
 - Autorisation refusée deux fois : Android n'affiche plus le dialogue, le bouton ouvre alors la fiche de l'appli dans les réglages.
 - Mise à jour : vérifiée au lancement au plus toutes les 6 h après une réponse de GitHub (sans réseau, on réessaie au lancement suivant), comparaison X.Y.Z numérique (« v » et suffixe « -beta » ignorés) ; une release sans asset `.apk` est ignorée. L'APK est téléchargé avant de vérifier l'autorisation d'installer ; « Plus tard » masque la proposition jusqu'à la prochaine vérification.
 - Installation demandée « sans confirmation » (`USER_ACTION_NOT_REQUIRED`) : Android confirme quand même tant que Noterial n'a pas installé elle-même la version en place.
+- Widget : trois tailles (icône seule, bouton « Idée », bouton et les 4 derniers textes modifiés) ; couleurs du fond d'écran par le `GlanceTheme` par défaut (pas de glance-material3 : minSdk 31). Rafraîchi 1,5 s après le dernier changement de ces 4 textes. Toucher un texte relance l'appli sur son éditeur, au-dessus de la bibliothèque.
+- Idée rapide : un texte du dossier « Vrac » à un bloc Vrac, titré « Idée du 15 déc. à 14:32 » ; toucher hors de la carte ferme sans rien garder.
+- « La rime s'allume » : comparaison avec l'état d'après la dernière pause d'écriture d'au moins 600 ms (pas d'onde sur un mot à moitié tapé) ; seule une sonorité qui passe à deux mots s'allume, pas un groupe qui grossit ; l'onde joue même surlignage coupé et ne relie que les mots à l'écran.
+- « La rature » : trait couleur erreur, sur la mise à la corbeille (bibliothèque), la suppression d'un bloc, la suppression définitive et « Vider » (toutes les cartes affichées raturées ensemble).
+- États vides : même illustration (forme qui morphe, formes qui flottent, bulle-onde) autour de l'icône de chaque cas ; un dossier filtré vide propose « Voir tous les textes », une recherche sans résultat « Effacer la recherche ».
 
 ## Licences
 

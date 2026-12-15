@@ -17,6 +17,10 @@ abstract class TextDao {
     @Query("SELECT t.*, f.body AS body FROM text_fts f JOIN texts t ON t.id = f.textId WHERE t.deletedAt IS NOT NULL ORDER BY t.deletedAt DESC")
     abstract fun observeTrash(): Flow<List<LibraryItem>>
 
+    /** Derniers textes modifiés (widget). */
+    @Query("SELECT t.*, f.body AS body FROM text_fts f JOIN texts t ON t.id = f.textId WHERE t.deletedAt IS NULL ORDER BY t.updatedAt DESC LIMIT :limit")
+    abstract fun observeRecent(limit: Int): Flow<List<LibraryItem>>
+
     @Query("SELECT DISTINCT folder FROM texts WHERE deletedAt IS NULL AND folder != '' ORDER BY folder COLLATE NOCASE")
     abstract fun observeFolders(): Flow<List<String>>
 

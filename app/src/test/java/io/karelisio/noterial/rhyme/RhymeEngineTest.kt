@@ -104,4 +104,19 @@ class RhymeEngineTest {
         assertEquals(10..16, RhymeEngine.wordAt(text, 12))
         assertNull(RhymeEngine.wordAt(text, 9))
     }
+
+    @Test fun nouvellesRimes() {
+        val avant = RhymeEngine.analyze(mapOf("b" to "Je pose mes rimes sur le béton"), ph).groups
+        // « peloton » rejoint « béton » : une rime s'allume.
+        val apres = RhymeEngine.analyze(mapOf("b" to "Je pose mes rimes sur le béton\nJe cours devant tout le peloton"), ph).groups
+        assertEquals(listOf(setOf("béton", "peloton")), RhymeEngine.newRhymes(avant, apres))
+        // Rien de neuf entre deux analyses identiques, ni au premier chargement comparé à lui-même.
+        assertEquals(emptyList<Set<String>>(), RhymeEngine.newRhymes(apres, apres))
+        // Un groupe qui grossit (troisième mot en -on) n'est pas une nouvelle rime.
+        val plus = mapOf("béton" to 0, "peloton" to 0, "mon" to 0)
+        assertEquals(emptyList<Set<String>>(), RhymeEngine.newRhymes(apres, plus))
+        // Les numéros de groupe peuvent changer d'une analyse à l'autre : seuls les mots comptent.
+        val renumerote = mapOf("béton" to 1, "peloton" to 1, "soleil" to 0, "pareil" to 0)
+        assertEquals(listOf(setOf("soleil", "pareil")), RhymeEngine.newRhymes(apres, renumerote))
+    }
 }

@@ -87,6 +87,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -109,6 +110,7 @@ import io.karelisio.noterial.audio.AudioViewModel
 import io.karelisio.noterial.audio.BlockMemos
 import io.karelisio.noterial.audio.InstruBar
 import io.karelisio.noterial.audio.PrompterOverlay
+import io.karelisio.noterial.audio.rememberReducedMotion
 import io.karelisio.noterial.backup.Backup
 import io.karelisio.noterial.data.BlockEntity
 import io.karelisio.noterial.data.BlockType
@@ -117,6 +119,7 @@ import io.karelisio.noterial.markdown.MarkdownCodec
 import io.karelisio.noterial.rhyme.Analysis
 import io.karelisio.noterial.rhyme.RhymeEngine
 import io.karelisio.noterial.ui.SaveStatusChip
+import io.karelisio.noterial.ui.rature
 import io.karelisio.noterial.ui.sharedContainer
 import io.karelisio.noterial.ui.theme.cardColor
 import java.io.File
@@ -175,13 +178,27 @@ fun EditorScreen(id: String, isNew: Boolean, onBack: () -> Unit, onHistory: () -
     var barOpen by remember { mutableStateOf(false) }
     var highlight by remember { mutableStateOf(AppGraph.prefs.getBoolean(PREF_RHYMES, true)) }
     var analysis by remember { mutableStateOf(Analysis()) }
+    var settled by remember { mutableStateOf<Map<String, Int>?>(null) } // groupes déjà « allumés »
+    var wave by remember { mutableStateOf<RhymeWave?>(null) }
+    val placed = remember { HashMap<String, Placed>() }
+    val reduced = rememberReducedMotion()
     val contents = doc?.blocks?.associate { it.id to it.content }
     LaunchedEffect(contents) {
         contents ?: return@LaunchedEffect
         delay(150) // debounce léger : on analyse quand la frappe marque une pause
         analysis = withContext(Dispatchers.Default) { RhymeEngine.analyze(contents, AppGraph.lexique.phonetizer) }
+        if (settled == null) settled = analysis.groups // chargement du texte : rien ne s'allume
     }
-    val colors = if (highlight) rhymeColors(analysis.groups) else emptyMap()
+    // « La rime s'allume » : après une vraie pause d'écriture (pas au milieu d'un mot), chaque sonorité qui vient d'atteindre deux mots.
+    LaunchedEffect(analysis) {
+        val before = settled ?: return@LaunchedEffect
+        delay(600)
+        val fresh = RhymeEngine.newRhymes(before, analysis.groups)
+        settled = analysis.groups
+        if (fresh.isNotEmpty() && !reduced) wave = RhymeWave(fresh)
+    }
+    val groupColors = rhymeColors(analysis.groups)
+    val colors = if (highlight) groupColors else emptyMap()
     val onWord: (String, String?) -> Unit = { blockId, word ->
         if (word != null) tapped = blockId to word
         barOpen = word != null
@@ -226,7 +243,7 @@ fun EditorScreen(id: String, isNew: Boolean, onBack: () -> Unit, onHistory: () -
                     item(key = TITLE) { TitleField(vm, onTyped) }
                     items(doc.blocks, key = { it.id }) { block ->
                         ReorderableItem(reorder, key = block.id) { dragging ->
-                            BlockItem(block, dragging, vm, audio, onTyped, colors, analysis.syllables[block.id], onWord)
+                            BlockItem(block, dragging, vm, audio, onTyped, colors, analysis.syllables[block.id], onWord, placed.getOrPut(block.id) { Placed() })
                         }
                     }
                     if (doc.blocks.isEmpty()) item(key = "add") {
@@ -236,6 +253,7 @@ fun EditorScreen(id: String, isNew: Boolean, onBack: () -> Unit, onHistory: () -
                         }
                     }
                 }
+                RhymeWaveOverlay(wave, placed, groupColors, Modifier.fillMaxSize())
 
                 Column(
                     Modifier.align(Alignment.BottomCenter).padding(bottom = padding.calculateBottomPadding() + 16.dp),
@@ -359,7 +377,9 @@ private fun ReorderableCollectionItemScope.BlockItem(
     rhymes: Map<String, Color>,
     syllables: List<Int>?,
     onWord: (String, String?) -> Unit,
+    placed: Placed,
 ) {
+    var striking by remember { mutableStateOf(false) } // rature avant suppression
     val elevation by animateDpAsState(if (dragging) 8.dp else 0.dp, label = "drag")
     val focus = remember { FocusRequester() }
     if (vm.focusBlock == block.id && !block.collapsed) LaunchedEffect(Unit) {
@@ -367,7 +387,7 @@ private fun ReorderableCollectionItemScope.BlockItem(
         vm.focusBlock = null
     }
     Surface(
-        Modifier.padding(vertical = 4.dp),
+        Modifier.rature(striking) { vm.delete(block.id) }.padding(vertical = 4.dp),
         shape = RoundedCornerShape(20.dp),
         color = if (dragging) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent,
         shadowElevation = elevation,
@@ -379,7 +399,7 @@ private fun ReorderableCollectionItemScope.BlockItem(
                 IconButton({}, Modifier.draggableHandle(onDragStarted = { vm.beginDrag() })) {
                     Icon(Icons.Rounded.DragHandle, "Glisser pour déplacer le bloc", tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
                 }
-                BlockMenu(block, vm) { audio.recorderBlock = block.id }
+                BlockMenu(block, vm, onDelete = { striking = true }) { audio.recorderBlock = block.id }
             }
             if (block.collapsed) {
                 Text(
@@ -397,6 +417,7 @@ private fun ReorderableCollectionItemScope.BlockItem(
                     Modifier.padding(end = 8.dp).focusRequester(focus),
                     rhymes = rhymes,
                     syllables = syllables,
+                    placed = placed,
                     onCursor = { onWord(block.id, RhymeEngine.wordAt(field.text, it)?.let { r -> field.text.substring(r.first, r.last + 1) }) },
                 )
                 BlockMemos(block.id, audio, onBeforeRecord = vm::ensureSaved, Modifier.padding(start = Gutter, end = 8.dp))
@@ -428,7 +449,7 @@ private fun TypeLabel(block: BlockEntity, vm: EditorViewModel) {
 }
 
 @Composable
-private fun BlockMenu(block: BlockEntity, vm: EditorViewModel, onRecord: () -> Unit) {
+private fun BlockMenu(block: BlockEntity, vm: EditorViewModel, onDelete: () -> Unit, onRecord: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton({ open = true }) { Icon(Icons.Rounded.MoreVert, "Options du bloc", tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)) }
@@ -447,7 +468,7 @@ private fun BlockMenu(block: BlockEntity, vm: EditorViewModel, onRecord: () -> U
             )
             DropdownMenuItem(
                 { Text("Supprimer", color = MaterialTheme.colorScheme.error) },
-                { open = false; vm.delete(block.id) },
+                { open = false; onDelete() },
                 leadingIcon = { Icon(Icons.Rounded.DeleteOutline, null, tint = MaterialTheme.colorScheme.error) },
             )
         }
@@ -473,6 +494,7 @@ fun BlockField(
     textStyle: TextStyle = lyricsStyle(),
     rhymes: Map<String, Color> = emptyMap(),
     syllables: List<Int>? = null,
+    placed: Placed? = null,
     onCursor: (Int) -> Unit = {},
 ) {
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
@@ -492,11 +514,11 @@ fun BlockField(
         textStyle = textStyle,
         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-        onTextLayout = { layout = it() },
+        onTextLayout = { layout = it().also { l -> placed?.layout = l } },
         decorator = { inner ->
             Row {
                 SyllableGutter(syllables, layout)
-                Box(Modifier.weight(1f).rhymeHighlights(layout, rhymes, textStyle.fontSize)) {
+                Box(Modifier.weight(1f).rhymeHighlights(layout, rhymes, textStyle.fontSize).onGloballyPositioned { placed?.coords = it }) {
                     if (state.text.isEmpty()) Text("Écris ici…", style = textStyle, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
                     inner()
                 }

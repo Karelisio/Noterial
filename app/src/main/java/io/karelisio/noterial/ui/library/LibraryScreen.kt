@@ -40,6 +40,7 @@ import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.FolderOff
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material.icons.outlined.Settings
@@ -57,6 +58,8 @@ import androidx.compose.material3.ExpandedFullScreenSearchBar
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -109,6 +112,7 @@ import io.karelisio.noterial.ui.EmptyState
 import io.karelisio.noterial.ui.LocalNavScope
 import io.karelisio.noterial.ui.SaveStatus
 import io.karelisio.noterial.ui.SaveStatusChip
+import io.karelisio.noterial.ui.rature
 import io.karelisio.noterial.ui.sharedContainer
 import io.karelisio.noterial.ui.theme.cardColor
 import io.karelisio.noterial.ui.theme.cardColorNames
@@ -128,6 +132,18 @@ fun LibraryScreen(onOpen: (String) -> Unit, onNew: () -> Unit, onTrash: () -> Un
     val appBar = TopAppBarDefaults.pinnedScrollBehavior()
     var actionsId by remember { mutableStateOf<String?>(null) }
     var moving by remember { mutableStateOf<TextEntity?>(null) }
+    var striking by remember { mutableStateOf<String?>(null) } // texte en train d'être raturé
+
+    // Après la rature : à la corbeille, annulable. La carte reste repliée jusqu'à sa disparition.
+    fun trash(t: TextEntity) {
+        striking = null
+        vm.update(t.copy(deletedAt = System.currentTimeMillis()))
+        scope.launch {
+            if (snackbar.showSnackbar("Texte mis à la corbeille", "Annuler", withDismissAction = true) == SnackbarResult.ActionPerformed) {
+                vm.update(t.copy(deletedAt = null))
+            }
+        }
+    }
 
     // Le dossier filtré a disparu (son dernier texte a été déplacé) : retour à « Tous ».
     LaunchedEffect(folders) { if (folder != null && folder !in folders) vm.folder.value = null }
@@ -170,18 +186,33 @@ fun LibraryScreen(onOpen: (String) -> Unit, onNew: () -> Unit, onTrash: () -> Un
             }
             val list = texts ?: return@LazyVerticalStaggeredGrid
             if (list.isEmpty()) item(key = "empty", span = StaggeredGridItemSpan.FullLine) {
-                EmptyState(Icons.Outlined.EditNote, "Ton carnet est vide", "Appuie sur « Nouveau texte » pour poser tes premières rimes.")
+                if (folder != null) EmptyState(
+                    Icons.Outlined.FolderOff,
+                    "Rien dans ce dossier",
+                    "Ce dossier s'est vidé. Tes autres textes t'attendent ailleurs.",
+                    action = { FilledTonalButton({ vm.folder.value = null }) { Text("Voir tous les textes") } },
+                ) else EmptyState(
+                    Icons.Outlined.EditNote,
+                    "Ton carnet est vide",
+                    "Une rime, une punchline, un thème : pose ici tes premiers mots.",
+                    action = {
+                        Button(onNew) {
+                            Icon(Icons.Rounded.Edit, null, Modifier.size(18.dp))
+                            Text("Écrire mon premier texte", Modifier.padding(start = 8.dp))
+                        }
+                    },
+                )
             }
             val (pinned, others) = list.partition { it.text.pinned }
             if (pinned.isNotEmpty()) {
                 item(key = "h-pinned", span = StaggeredGridItemSpan.FullLine) { SectionLabel("Épinglés") }
                 items(pinned, key = { it.text.id }) {
-                    TextCard(it, onClick = { onOpen(it.text.id) }, onLongClick = { actionsId = it.text.id }, modifier = Modifier.animateItem())
+                    TextCard(it, onClick = { onOpen(it.text.id) }, onLongClick = { actionsId = it.text.id }, modifier = Modifier.animateItem().rature(striking == it.text.id) { trash(it.text) })
                 }
                 if (others.isNotEmpty()) item(key = "h-others", span = StaggeredGridItemSpan.FullLine) { SectionLabel("Autres textes") }
             }
             items(others, key = { it.text.id }) {
-                TextCard(it, onClick = { onOpen(it.text.id) }, onLongClick = { actionsId = it.text.id }, modifier = Modifier.animateItem())
+                TextCard(it, onClick = { onOpen(it.text.id) }, onLongClick = { actionsId = it.text.id }, modifier = Modifier.animateItem().rature(striking == it.text.id) { trash(it.text) })
             }
         }
     }
@@ -192,15 +223,7 @@ fun LibraryScreen(onOpen: (String) -> Unit, onNew: () -> Unit, onTrash: () -> Un
             onDismiss = { actionsId = null },
             onUpdate = vm::update,
             onMove = { moving = item.text },
-            onDelete = {
-                val t = item.text
-                vm.update(t.copy(deletedAt = System.currentTimeMillis()))
-                scope.launch {
-                    if (snackbar.showSnackbar("Texte mis à la corbeille", "Annuler", withDismissAction = true) == SnackbarResult.ActionPerformed) {
-                        vm.update(t.copy(deletedAt = null))
-                    }
-                }
-            },
+            onDelete = { striking = item.text.id },
         )
     }
     moving?.let { t ->
@@ -278,7 +301,14 @@ private fun LibrarySearch(vm: LibraryViewModel, onOpen: (String) -> Unit) {
             LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 when {
                     field.text.isBlank() -> item { EmptyState(Icons.Rounded.Search, "Cherche un mot", "Un titre, une rime, une punchline : la recherche fouille tous tes textes.") }
-                    results.isEmpty() -> item { EmptyState(Icons.Outlined.SearchOff, "Aucun texte trouvé", "Rien ne correspond à « ${field.text.trim()} ».") }
+                    results.isEmpty() -> item {
+                        EmptyState(
+                            Icons.Outlined.SearchOff,
+                            "Aucun texte trouvé",
+                            "Rien ne correspond à « ${field.text.trim()} ». Essaie un autre mot, ou juste son début.",
+                            action = { FilledTonalButton({ field.clearText() }) { Text("Effacer la recherche") } },
+                        )
+                    }
                     else -> items(results, key = { it.text.id }) {
                         TextCard(it, maxLines = 4, onClick = {
                             scope.launch {
