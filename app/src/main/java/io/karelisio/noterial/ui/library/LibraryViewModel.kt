@@ -8,6 +8,7 @@ import io.karelisio.noterial.data.LibraryItem
 import io.karelisio.noterial.data.TextEntity
 import io.karelisio.noterial.data.ftsQuery
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
@@ -55,5 +56,12 @@ class LibraryViewModel : ViewModel() {
 
     fun update(text: TextEntity) {
         AppGraph.scope.launch { dao.update(text.copy(updatedAt = System.currentTimeMillis())) }
+    }
+
+    /** Corbeille après [delayMs] (le temps de la rature), même si l'écran est quitté entre-temps. */
+    fun trash(text: TextEntity, delayMs: Long) = AppGraph.scope.launch {
+        delay(delayMs)
+        val now = System.currentTimeMillis()
+        dao.update(text.copy(deletedAt = now, updatedAt = now))
     }
 }

@@ -1,5 +1,6 @@
 package io.karelisio.noterial.ui
 
+import androidx.compose.ui.platform.LocalView
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
@@ -85,6 +86,8 @@ fun OnboardingScreen(onDone: () -> Unit) {
         onDone()
     }
     BackHandler(pager.currentPage > 0) { go(pager.currentPage - 1) }
+    val view = LocalView.current
+    OnChange(pager.currentPage) { view.tick() }
 
     Scaffold(
         bottomBar = {

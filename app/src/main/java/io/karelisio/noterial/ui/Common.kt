@@ -1,6 +1,8 @@
 package io.karelisio.noterial.ui
 
+import android.provider.Settings
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -32,6 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -46,16 +49,27 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.graphics.shapes.Morph
 import io.karelisio.noterial.audio.MorphShape
-import io.karelisio.noterial.audio.rememberReducedMotion
+import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+
+/** « Réduire les animations » (échelle d'animation à 0) : pas de pulsation ni d'effets décoratifs. */
+@Composable
+fun rememberReducedMotion(): Boolean {
+    val context = LocalContext.current
+    return remember { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
+}
+
+/** Onde aplatie des indicateurs ondulés quand les animations sont réduites. */
+val Flat: (Float) -> Float = { 0f }
 
 val LocalSharedScope = staticCompositionLocalOf<SharedTransitionScope?> { null }
 val LocalNavScope = staticCompositionLocalOf<AnimatedVisibilityScope?> { null }
@@ -72,6 +86,29 @@ fun Modifier.sharedContainer(key: String, shape: Shape = RectangleShape): Modifi
             resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
             clipInOverlayDuringTransition = OverlayClip(shape),
         )
+    }
+}
+
+/**
+ * Entrée en cascade : l'élément monte et apparaît en ressort, décalé selon son rang [index].
+ * Neutre si [index] < 0 (élément arrivé après coup) ou si les animations sont réduites.
+ */
+@Composable
+fun Modifier.cascade(index: Int): Modifier {
+    val reduced = rememberReducedMotion()
+    val shown = remember { Animatable(if (index < 0 || reduced) 1f else 0f) }
+    val spring = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+    LaunchedEffect(Unit) {
+        if (shown.value == 1f) return@LaunchedEffect
+        delay(40L * index.coerceAtMost(8))
+        shown.animateTo(1f, spring)
+    }
+    return graphicsLayer {
+        val v = shown.value
+        alpha = v.coerceIn(0f, 1f)
+        translationY = (1f - v) * 28.dp.toPx()
+        scaleX = 0.94f + 0.06f * v
+        scaleY = scaleX
     }
 }
 

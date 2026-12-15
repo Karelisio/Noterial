@@ -79,7 +79,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -93,6 +99,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -110,7 +117,7 @@ import io.karelisio.noterial.audio.AudioViewModel
 import io.karelisio.noterial.audio.BlockMemos
 import io.karelisio.noterial.audio.InstruBar
 import io.karelisio.noterial.audio.PrompterOverlay
-import io.karelisio.noterial.audio.rememberReducedMotion
+import io.karelisio.noterial.ui.rememberReducedMotion
 import io.karelisio.noterial.backup.Backup
 import io.karelisio.noterial.data.BlockEntity
 import io.karelisio.noterial.data.BlockType
@@ -119,13 +126,16 @@ import io.karelisio.noterial.markdown.MarkdownCodec
 import io.karelisio.noterial.rhyme.Analysis
 import io.karelisio.noterial.rhyme.RhymeEngine
 import io.karelisio.noterial.ui.SaveStatusChip
+import io.karelisio.noterial.ui.RATURE_MS
+import io.karelisio.noterial.ui.click
+import io.karelisio.noterial.ui.grab
 import io.karelisio.noterial.ui.rature
 import io.karelisio.noterial.ui.sharedContainer
 import io.karelisio.noterial.ui.theme.cardColor
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import sh.calvin.reorderable.ReorderableCollectionItemScope
 import sh.calvin.reorderable.ReorderableItem
@@ -204,6 +214,7 @@ fun EditorScreen(id: String, isNew: Boolean, onBack: () -> Unit, onHistory: () -
         barOpen = word != null
     }
     val onTyped: () -> Unit = { keystrokes++; barOpen = false }
+    val view = LocalView.current
     val barSpace by animateDpAsState(if (barOpen) 68.dp else 0.dp, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "bandeau")
 
     LaunchedEffect(vm.focusBlock) {
@@ -266,7 +277,7 @@ fun EditorScreen(id: String, isNew: Boolean, onBack: () -> Unit, onHistory: () -
                         exit = slideOutVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it / 2 } + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
                     ) {
                         tapped?.let { (blockId, word) ->
-                            RhymeBar(word, onPick = { vm.insertWord(blockId, it); barOpen = false }, onClose = { barOpen = false })
+                            RhymeBar(word, onPick = { view.click(); vm.insertWord(blockId, it); barOpen = false }, onClose = { barOpen = false })
                         }
                     }
                     if (instru != null) InstruBar(
@@ -291,7 +302,7 @@ fun EditorScreen(id: String, isNew: Boolean, onBack: () -> Unit, onHistory: () -
                             IconButton({ vm.redo() }, enabled = vm.canRedo) { Icon(Icons.AutoMirrored.Rounded.Redo, "Rétablir") }
                             IconToggleButton(
                                 highlight,
-                                { on -> highlight = on; AppGraph.prefs.edit { putBoolean(PREF_RHYMES, on) } },
+                                { on -> view.click(); highlight = on; AppGraph.prefs.edit { putBoolean(PREF_RHYMES, on) } },
                                 colors = IconButtonDefaults.iconToggleButtonVibrantColors(),
                             ) { Icon(Icons.Rounded.Highlight, "Surligner les rimes") }
                             IconButton({ focusManager.clearFocus(); prompter = true }, enabled = doc?.blocks?.any { it.content.isNotBlank() } == true) {
@@ -381,13 +392,16 @@ private fun ReorderableCollectionItemScope.BlockItem(
 ) {
     var striking by remember { mutableStateOf(false) } // rature avant suppression
     val elevation by animateDpAsState(if (dragging) 8.dp else 0.dp, label = "drag")
+    val view = LocalView.current
+    val reduced = rememberReducedMotion()
+    val toggle = { view.click(); vm.toggleCollapsed(block.id) }
     val focus = remember { FocusRequester() }
     if (vm.focusBlock == block.id && !block.collapsed) LaunchedEffect(Unit) {
         focus.requestFocus()
         vm.focusBlock = null
     }
     Surface(
-        Modifier.rature(striking) { vm.delete(block.id) }.padding(vertical = 4.dp),
+        Modifier.rature(striking).padding(vertical = 4.dp),
         shape = RoundedCornerShape(20.dp),
         color = if (dragging) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent,
         shadowElevation = elevation,
@@ -396,15 +410,22 @@ private fun ReorderableCollectionItemScope.BlockItem(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TypeLabel(block, vm)
                 Spacer(Modifier.weight(1f))
-                IconButton({}, Modifier.draggableHandle(onDragStarted = { vm.beginDrag() })) {
+                IconButton({}, Modifier.draggableHandle(onDragStarted = { view.grab(); vm.beginDrag() })) {
                     Icon(Icons.Rounded.DragHandle, "Glisser pour déplacer le bloc", tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
                 }
-                BlockMenu(block, vm, onDelete = { striking = true }) { audio.recorderBlock = block.id }
+                BlockMenu(block, vm, toggle, onDelete = {
+                    striking = true
+                    // Va au bout même si l'éditeur est quitté pendant la rature.
+                    AppGraph.scope.launch(Dispatchers.Main) {
+                        if (!reduced) delay(RATURE_MS)
+                        vm.delete(block.id)
+                    }
+                }) { audio.recorderBlock = block.id }
             }
             if (block.collapsed) {
                 Text(
                     block.content.lineSequence().firstOrNull { it.isNotBlank() } ?: "…",
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Déplier") { vm.toggleCollapsed(block.id) }.padding(start = Gutter, end = 8.dp),
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Déplier", onClick = toggle).padding(start = Gutter, end = 8.dp),
                     style = lyricsStyle().copy(color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -449,7 +470,7 @@ private fun TypeLabel(block: BlockEntity, vm: EditorViewModel) {
 }
 
 @Composable
-private fun BlockMenu(block: BlockEntity, vm: EditorViewModel, onDelete: () -> Unit, onRecord: () -> Unit) {
+private fun BlockMenu(block: BlockEntity, vm: EditorViewModel, onToggle: () -> Unit, onDelete: () -> Unit, onRecord: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton({ open = true }) { Icon(Icons.Rounded.MoreVert, "Options du bloc", tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)) }
@@ -457,13 +478,13 @@ private fun BlockMenu(block: BlockEntity, vm: EditorViewModel, onDelete: () -> U
             DropdownMenuItem({ Text("Ajouter un bloc après") }, { open = false; vm.addAfter(block.id) }, leadingIcon = { Icon(Icons.Rounded.Add, null) })
             DropdownMenuItem(
                 { Text("Enregistrer un mémo vocal") },
-                { open = false; if (block.collapsed) vm.toggleCollapsed(block.id); onRecord() },
+                { open = false; if (block.collapsed) onToggle(); onRecord() },
                 leadingIcon = { Icon(Icons.Rounded.Mic, null) },
             )
             DropdownMenuItem({ Text("Dupliquer") }, { open = false; vm.duplicate(block.id) }, leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) })
             DropdownMenuItem(
                 { Text(if (block.collapsed) "Déplier" else "Replier") },
-                { open = false; vm.toggleCollapsed(block.id) },
+                { open = false; onToggle() },
                 leadingIcon = { Icon(if (block.collapsed) Icons.Rounded.UnfoldMore else Icons.Rounded.UnfoldLess, null) },
             )
             DropdownMenuItem(
@@ -484,7 +505,8 @@ private fun lyricsStyle() = MaterialTheme.typography.bodyLarge.copy(
 
 /**
  * Champ de saisie d'un bloc : rimes surlignées ([rhymes], mot en minuscules → couleur), syllabes de chaque vers
- * dans la marge, et [onCursor] quand le curseur bouge sans que le texte change (un mot touché).
+ * dans la marge, et [onCursor] quand un toucher place le curseur sans changer le texte (un mot touché) :
+ * ni la frappe, ni le clavier, ni les flèches ou les poignées ne l'appellent.
  */
 @Composable
 fun BlockField(
@@ -499,16 +521,23 @@ fun BlockField(
 ) {
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     val cursorMoved by rememberUpdatedState(onCursor)
-    LaunchedEffect(state) {
-        var last = state.text.toString()
-        snapshotFlow { state.text.toString() to state.selection }.drop(1).collect { (text, selection) ->
-            if (text == last && selection.collapsed) cursorMoved(selection.start)
-            last = text
-        }
-    }
+    val scope = rememberCoroutineScope()
     BasicTextField(
         state = state,
-        modifier = modifier.fillMaxWidth(),
+        // Un appui court (sans glisser) : une image plus tard, le champ a placé le curseur ; texte inchangé = mot touché.
+        modifier = modifier.fillMaxWidth().pointerInput(state) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                val before = state.text.toString()
+                val up = waitForUpOrCancellation(PointerEventPass.Initial) ?: return@awaitEachGesture
+                if ((up.position - down.position).getDistance() > viewConfiguration.touchSlop) return@awaitEachGesture
+                scope.launch {
+                    withFrameNanos {}
+                    val selection = state.selection
+                    if (selection.collapsed && state.text.toString() == before) cursorMoved(selection.start)
+                }
+            }
+        },
         // Appelé pour les frappes seulement (pas pour annuler/rétablir, qui modifient l'état directement).
         inputTransformation = { if (!asCharSequence().contentEquals(originalText)) onChange(asCharSequence().toString()) },
         textStyle = textStyle,

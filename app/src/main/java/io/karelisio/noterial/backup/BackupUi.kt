@@ -1,5 +1,10 @@
 package io.karelisio.noterial.backup
 
+import androidx.compose.ui.platform.LocalView
+import io.karelisio.noterial.ui.OnChange
+import io.karelisio.noterial.ui.click
+import io.karelisio.noterial.ui.confirm
+import io.karelisio.noterial.ui.reject
 import android.content.Intent
 import android.text.format.DateUtils
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -198,7 +203,11 @@ fun GitHubConnectFlow(onDone: () -> Unit, modifier: Modifier = Modifier, start: 
     val vm = viewModel(key = "connect-$start") { GitHubConnectViewModel(start) }
     if (vm.done) {
         val latest by rememberUpdatedState(onDone)
-        LaunchedEffect(Unit) { latest() }
+        val view = LocalView.current
+        LaunchedEffect(Unit) {
+            view.confirm()
+            latest()
+        }
     }
     val uri = LocalUriHandler.current
     Column(modifier.animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -327,6 +336,8 @@ private fun BusyButton(label: String, busy: Boolean, onClick: () -> Unit) {
 
 @Composable
 private fun ErrorCard(error: String?) {
+    val view = LocalView.current
+    OnChange(error) { if (it != null) view.reject() } // jeton refusé, réseau, dossier perdu… (pas une erreur déjà là à l'ouverture)
     AnimatedVisibility(error != null, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
         Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.errorContainer) {
             Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -414,7 +425,8 @@ private fun RecoverStep(vm: GitHubConnectViewModel) {
 
 @Composable
 private fun ToggleRow(title: String, body: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = onChange), verticalAlignment = Alignment.CenterVertically) {
+    val view = LocalView.current
+    Row(Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch) { view.click(); onChange(it) }, verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

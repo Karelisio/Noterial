@@ -1,5 +1,7 @@
 package io.karelisio.noterial.widget
 
+import androidx.compose.ui.platform.LocalView
+import io.karelisio.noterial.ui.confirm
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -95,6 +97,7 @@ private fun QuickIdea(onDismiss: () -> Unit, onSave: (String) -> Unit) {
     val field = rememberTextFieldState()
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
+    val view = LocalView.current
     val shown = remember { MutableTransitionState(false).apply { targetState = true } }
     val motion = MaterialTheme.motionScheme
     LaunchedEffect(Unit) {
@@ -139,7 +142,7 @@ private fun QuickIdea(onDismiss: () -> Unit, onSave: (String) -> Unit) {
                     )
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                         TextButton(onDismiss) { Text("Annuler") }
-                        Button({ onSave(field.text.toString()) }, enabled = field.text.isNotBlank()) { Text("Ranger dans Vrac") }
+                        Button({ view.confirm(); onSave(field.text.toString()) }, enabled = field.text.isNotBlank()) { Text("Ranger dans Vrac") }
                     }
                 }
             }

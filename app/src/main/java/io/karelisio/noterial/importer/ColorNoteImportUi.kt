@@ -1,5 +1,12 @@
 package io.karelisio.noterial.importer
 
+import androidx.compose.material3.WavyProgressIndicatorDefaults
+import io.karelisio.noterial.ui.Flat
+import io.karelisio.noterial.ui.rememberReducedMotion
+import androidx.compose.ui.platform.LocalView
+import io.karelisio.noterial.ui.OnChange
+import io.karelisio.noterial.ui.confirm
+import io.karelisio.noterial.ui.reject
 import android.content.ContentResolver
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -140,6 +147,16 @@ fun ColorNoteImportFlow(uri: Uri?, onDone: () -> Unit, modifier: Modifier = Modi
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let { u -> vm.open(resolver, u) } }
     LaunchedEffect(uri) { if (uri != null && vm.state == ImportState.Idle) vm.open(resolver, uri) }
     val choose = { pick.launch(arrayOf("*/*")) } // .backup/.doc : extensions inconnues d'Android
+    val view = LocalView.current
+    val reduced = rememberReducedMotion()
+    OnChange(vm.state::class) {
+        when (val s = vm.state) {
+            is ImportState.Done -> view.confirm()
+            is ImportState.Failed -> view.reject()
+            is ImportState.AskPassword -> if (s.wrong) view.reject()
+            else -> {}
+        }
+    }
 
     val motion = MaterialTheme.motionScheme
     AnimatedContent(
@@ -159,7 +176,7 @@ fun ColorNoteImportFlow(uri: Uri?, onDone: () -> Unit, modifier: Modifier = Modi
             ImportState.Reading -> Busy("Déchiffrement de la sauvegarde…") { ContainedLoadingIndicator(Modifier.size(72.dp)) }
             is ImportState.Writing -> Busy("Import des textes…") {
                 val shown by animateFloatAsState(s.progress, motion.defaultEffectsSpec(), label = "progress")
-                LinearWavyProgressIndicator({ shown }, Modifier.fillMaxWidth(0.7f))
+                LinearWavyProgressIndicator({ shown }, Modifier.fillMaxWidth(0.7f), amplitude = if (reduced) Flat else WavyProgressIndicatorDefaults.indicatorAmplitude)
             }
             is ImportState.Done -> Panel(
                 Icons.Rounded.Check,

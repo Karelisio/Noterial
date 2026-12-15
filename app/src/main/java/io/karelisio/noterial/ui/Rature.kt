@@ -6,9 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Path
@@ -18,26 +16,24 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
-import io.karelisio.noterial.audio.rememberReducedMotion
 import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.random.Random
 
-/** Durée totale d'une rature (trait puis repli), pour qui attend la fin sans rappel. */
+/** Durée totale d'une rature (trait puis repli) : la suppression attend ce délai, dans AppGraph.scope. */
 const val RATURE_MS = 800L
 private const val STEPS = 28
 
 /**
  * « La rature » : quand [active] passe à vrai, un trait de stylo manuscrit barre l'élément de gauche à droite,
- * puis l'élément se replie (hauteur, échelle, fondu) ; [onDone] fait alors la vraie suppression.
- * Animations réduites : [onDone] tout de suite.
+ * puis l'élément se replie (hauteur, échelle, fondu). La suppression est lancée à part, après [RATURE_MS],
+ * pour avoir lieu même si l'écran est quitté. Animations réduites : rien n'est animé.
  */
 @Composable
-fun Modifier.rature(active: Boolean, onDone: () -> Unit = {}): Modifier {
+fun Modifier.rature(active: Boolean): Modifier {
     val reduced = rememberReducedMotion()
-    val done by rememberUpdatedState(onDone)
     val stroke = remember { Animatable(0f) }
     val fold = remember { Animatable(1f) }
     val spring = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
@@ -45,13 +41,10 @@ fun Modifier.rature(active: Boolean, onDone: () -> Unit = {}): Modifier {
     // Tremblé de la main : petits écarts fixes pour cet élément.
     val jitter = remember { Random.nextInt().let { seed -> FloatArray(STEPS + 1) { Random(seed + it).nextFloat() - 0.5f } } }
     LaunchedEffect(active) {
-        if (!active) return@LaunchedEffect
-        if (!reduced) {
-            stroke.animateTo(1f, tween(300, easing = FastOutSlowInEasing))
-            delay(90)
-            fold.animateTo(0f, spring)
-        }
-        done()
+        if (!active || reduced) return@LaunchedEffect
+        stroke.animateTo(1f, tween(300, easing = FastOutSlowInEasing))
+        delay(90)
+        fold.animateTo(0f, spring)
     }
     return this
         .layout { measurable, constraints ->

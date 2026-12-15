@@ -37,7 +37,7 @@ import io.karelisio.noterial.AppGraph
 import io.karelisio.noterial.audio.deleteOrphanMemos
 import io.karelisio.noterial.audio.memoDir
 import io.karelisio.noterial.data.LibraryItem
-import io.karelisio.noterial.audio.rememberReducedMotion
+import io.karelisio.noterial.ui.rememberReducedMotion
 import io.karelisio.noterial.ui.EmptyState
 import io.karelisio.noterial.ui.RATURE_MS
 import io.karelisio.noterial.ui.rature
@@ -97,13 +97,7 @@ fun TrashScreen(onBack: () -> Unit) {
                     item,
                     onClick = null,
                     maxLines = 4,
-                    modifier = Modifier.animateItem().rature(emptying || id in striking) {
-                        if (emptying) return@rature
-                        AppGraph.scope.launch {
-                            dao.hardDelete(id)
-                            memoDir(id).deleteRecursively()
-                        }
-                    },
+                    modifier = Modifier.animateItem().rature(emptying || id in striking),
                 ) {
                     val left = 30 - (System.currentTimeMillis() - (item.text.deletedAt ?: 0)) / DAY
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -138,7 +132,15 @@ fun TrashScreen(onBack: () -> Unit) {
             "« ${item.text.title.ifBlank { "Sans titre" }} » sera perdu pour de bon.",
             "Supprimer",
             onDismiss = { confirmDelete = null },
-        ) { striking = striking + item.text.id }
+        ) {
+            val id = item.text.id
+            striking = striking + id
+            AppGraph.scope.launch { // comme « Vider » : va au bout même si l'écran est quitté pendant la rature
+                if (!reduced) delay(RATURE_MS)
+                dao.hardDelete(id)
+                memoDir(id).deleteRecursively()
+            }
+        }
     }
 }
 

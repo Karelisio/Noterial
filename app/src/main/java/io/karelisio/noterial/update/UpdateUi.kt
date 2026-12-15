@@ -1,5 +1,12 @@
 package io.karelisio.noterial.update
 
+import androidx.compose.material3.WavyProgressIndicatorDefaults
+import io.karelisio.noterial.ui.Flat
+import io.karelisio.noterial.ui.rememberReducedMotion
+import androidx.compose.ui.platform.LocalView
+import io.karelisio.noterial.ui.OnChange
+import io.karelisio.noterial.ui.confirm
+import io.karelisio.noterial.ui.reject
 import android.content.Intent
 import android.provider.Settings
 import androidx.compose.animation.AnimatedContent
@@ -67,6 +74,12 @@ fun UpdateSheet() {
         onPauseOrDispose {}
     }
     val motion = MaterialTheme.motionScheme
+    val view = LocalView.current
+    val reduced = rememberReducedMotion()
+    // Fin du téléchargement : validé (installation) ou erreur réseau.
+    OnChange(state is UpdateState.Downloading) { downloading ->
+        if (!downloading) if (state is UpdateState.Failed) view.reject() else view.confirm()
+    }
     ModalBottomSheet(onDismissRequest = { if (!busy) Updater.dismiss() }, sheetState = sheet) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -88,7 +101,7 @@ fun UpdateSheet() {
                 when (s) {
                     is UpdateState.Downloading -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         val shown by animateFloatAsState(s.progress, motion.defaultEffectsSpec(), label = "download")
-                        LinearWavyProgressIndicator({ shown }, Modifier.fillMaxWidth())
+                        LinearWavyProgressIndicator({ shown }, Modifier.fillMaxWidth(), amplitude = if (reduced) Flat else WavyProgressIndicatorDefaults.indicatorAmplitude)
                         Text("Téléchargement… ${(s.progress * 100).toInt()} %", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     is UpdateState.Installing -> Row(verticalAlignment = Alignment.CenterVertically) {
@@ -175,6 +188,8 @@ private fun inline(text: String): AnnotatedString = buildAnnotatedString {
 @Composable
 fun UpdateCheckItem() {
     val state by Updater.state.collectAsStateWithLifecycle()
+    val view = LocalView.current
+    OnChange(state) { if (it is UpdateState.Failed && it.release == null) view.reject() }
     ListItem(
         onClick = { Updater.check(force = true) },
         leadingContent = { Icon(Icons.Rounded.SystemUpdate, null) },

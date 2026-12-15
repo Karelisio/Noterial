@@ -248,8 +248,9 @@ class AudioViewModel(app: Application, private val textId: String) : AndroidView
         if (instruForRecording) play()
     }
 
-    fun stopRecording() {
-        val r = recorder ?: return
+    /** Arrête la prise ; vrai si le mémo est rangé. */
+    fun stopRecording(): Boolean {
+        val r = recorder ?: return false
         // stop() échoue si la prise est trop courte pour contenir un son : le fichier est alors inutilisable.
         val ok = runCatching { r.stop() }.isSuccess
         r.release()
@@ -264,12 +265,13 @@ class AudioViewModel(app: Application, private val textId: String) : AndroidView
         if (instruForRecording) pause()
         instruForRecording = false
         // Rangée tout de suite (un simple renommage) : l'éditeur qui se ferme juste après voit déjà le mémo.
-        if (ok && file != null && target != null) runCatching {
+        val saved = ok && file != null && target != null && runCatching {
             target.parentFile?.mkdirs()
             if (!file.renameTo(target)) file.copyTo(target, overwrite = true)
-        }
+        }.isSuccess
         file?.delete()
         viewModelScope.launch { refreshMemos() }
+        return saved
     }
 
     fun toggleMemo(memo: Memo) {

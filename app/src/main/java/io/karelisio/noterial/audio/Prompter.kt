@@ -1,5 +1,7 @@
 package io.karelisio.noterial.audio
 
+import io.karelisio.noterial.ui.tick
+import io.karelisio.noterial.ui.rememberReducedMotion
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -201,7 +203,7 @@ private fun Prompter(blocks: List<BlockEntity>, audio: AudioViewModel, reduced: 
                 Icon(Icons.Rounded.Speed, null, tint = Ink.copy(alpha = 0.7f))
                 Slider(
                     speed,
-                    { speed = it },
+                    { if ((it / 10).toInt() != (speed / 10).toInt()) view.tick(); speed = it }, // un cran tous les 10 dp/s
                     Modifier.weight(1f).semantics { contentDescription = "Vitesse de défilement" },
                     valueRange = 10f..150f,
                     onValueChangeFinished = { AppGraph.prefs.edit { putFloat(PREF_SPEED, speed) } },

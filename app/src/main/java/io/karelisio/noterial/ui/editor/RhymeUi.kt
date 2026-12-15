@@ -22,7 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -58,6 +58,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,6 +69,8 @@ import io.karelisio.noterial.AppGraph
 import io.karelisio.noterial.rhyme.Rhyme
 import io.karelisio.noterial.rhyme.RhymeQuality
 import io.karelisio.noterial.rhyme.WORD
+import io.karelisio.noterial.ui.cascade
+import io.karelisio.noterial.ui.tick
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
@@ -201,7 +204,7 @@ fun RhymeBar(word: String, onPick: (String) -> Unit, onClose: () -> Unit, modifi
                     list == null -> LoadingIndicator(Modifier.padding(start = 8.dp).size(32.dp))
                     list.isEmpty() -> Text("Aucune rime trouvée", Modifier.padding(start = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                     else -> LazyRow(contentPadding = PaddingValues(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(list.take(12), key = { it.word }) { RhymeChip(it, onPick) }
+                        itemsIndexed(list.take(12), key = { _, r -> r.word }) { i, r -> RhymeChip(r, onPick, Modifier.animateItem().cascade(i)) }
                     }
                 }
             }
@@ -219,6 +222,7 @@ private fun RhymeSheet(word: String, onPick: (String) -> Unit, onDismiss: () -> 
     var syll by rememberSaveable { mutableStateOf<Int?>(null) }
     val motion = MaterialTheme.motionScheme
     val rhymes = rhymesOf(word, syll)
+    val view = LocalView.current
     ModalBottomSheet(onDismiss) {
         Text("Rimes pour « $word »", Modifier.padding(horizontal = 24.dp), style = MaterialTheme.typography.headlineSmall)
         Row(
@@ -228,7 +232,7 @@ private fun RhymeSheet(word: String, onPick: (String) -> Unit, onDismiss: () -> 
             SyllableFilters.forEach { (n, label) ->
                 FilterChip(
                     selected = syll == n,
-                    onClick = { syll = n },
+                    onClick = { if (syll != n) view.tick(); syll = n },
                     label = { Text(label) },
                     leadingIcon = if (syll == n) { { Icon(Icons.Rounded.Check, null, Modifier.size(FilterChipDefaults.IconSize)) } } else null,
                 )
@@ -262,7 +266,9 @@ private fun RhymeSheet(word: String, onPick: (String) -> Unit, onDismiss: () -> 
                                 )
                             }
                             item(key = "${q.name}-mots") {
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { group.forEach { RhymeChip(it, onPick) } }
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    group.forEachIndexed { i, r -> key(r.word) { RhymeChip(r, onPick, Modifier.cascade(i)) } }
+                                }
                             }
                         }
                     }
@@ -274,7 +280,7 @@ private fun RhymeSheet(word: String, onPick: (String) -> Unit, onDismiss: () -> 
 
 /** Rime riche en couleur primaire, suffisante en secondaire, assonance discrète. */
 @Composable
-private fun RhymeChip(rhyme: Rhyme, onPick: (String) -> Unit) {
+private fun RhymeChip(rhyme: Rhyme, onPick: (String) -> Unit, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     val (container, label) = when (rhyme.quality) {
         RhymeQuality.RICHE -> scheme.primaryContainer to scheme.onPrimaryContainer
@@ -284,6 +290,7 @@ private fun RhymeChip(rhyme: Rhyme, onPick: (String) -> Unit) {
     SuggestionChip(
         onClick = { onPick(rhyme.word) },
         label = { Text(rhyme.word) },
+        modifier = modifier,
         colors = SuggestionChipDefaults.suggestionChipColors(containerColor = container, labelColor = label),
         border = if (rhyme.quality == RhymeQuality.ASSONANCE) SuggestionChipDefaults.suggestionChipBorder(true) else null,
     )

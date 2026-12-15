@@ -23,7 +23,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
-import androidx.compose.foundation.lazy.staggeredgrid.items
+import androidx.compose.foundation.lazy.staggeredgrid.itemsIndexed
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -89,6 +89,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -97,6 +98,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -112,10 +114,16 @@ import io.karelisio.noterial.ui.EmptyState
 import io.karelisio.noterial.ui.LocalNavScope
 import io.karelisio.noterial.ui.SaveStatus
 import io.karelisio.noterial.ui.SaveStatusChip
+import io.karelisio.noterial.ui.RATURE_MS
+import io.karelisio.noterial.ui.cascade
+import io.karelisio.noterial.ui.click
 import io.karelisio.noterial.ui.rature
+import io.karelisio.noterial.ui.rememberReducedMotion
+import io.karelisio.noterial.ui.tick
 import io.karelisio.noterial.ui.sharedContainer
 import io.karelisio.noterial.ui.theme.cardColor
 import io.karelisio.noterial.ui.theme.cardColorNames
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private val CardShape = RoundedCornerShape(24.dp)
@@ -133,12 +141,24 @@ fun LibraryScreen(onOpen: (String) -> Unit, onNew: () -> Unit, onTrash: () -> Un
     var actionsId by remember { mutableStateOf<String?>(null) }
     var moving by remember { mutableStateOf<TextEntity?>(null) }
     var striking by remember { mutableStateOf<String?>(null) } // texte en train d'être raturé
+    val reduced = rememberReducedMotion()
+    val view = LocalView.current
+    // Cascade d'entrée au premier affichage seulement (pas au retour de l'éditeur, ni en faisant défiler).
+    var cascaded by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(texts != null) {
+        if (texts == null) return@LaunchedEffect
+        delay(1000)
+        cascaded = true
+    }
 
-    // Après la rature : à la corbeille, annulable. La carte reste repliée jusqu'à sa disparition.
+    // Rature puis corbeille, annulable. La mise à la corbeille part tout de suite dans AppGraph.scope (après le délai
+    // de l'animation) : elle a lieu même si l'écran est quitté. La carte reste repliée jusqu'à sa disparition.
     fun trash(t: TextEntity) {
-        striking = null
-        vm.update(t.copy(deletedAt = System.currentTimeMillis()))
+        striking = t.id
+        val job = vm.trash(t, if (reduced) 0 else RATURE_MS)
         scope.launch {
+            job.join()
+            striking = null
             if (snackbar.showSnackbar("Texte mis à la corbeille", "Annuler", withDismissAction = true) == SnackbarResult.ActionPerformed) {
                 vm.update(t.copy(deletedAt = null))
             }
@@ -182,7 +202,7 @@ fun LibraryScreen(onOpen: (String) -> Unit, onNew: () -> Unit, onTrash: () -> Un
         ) {
             item(key = "search", span = StaggeredGridItemSpan.FullLine) { LibrarySearch(vm, onOpen) }
             if (folders.isNotEmpty()) item(key = "folders", span = StaggeredGridItemSpan.FullLine) {
-                FolderChips(folders, folder) { vm.folder.value = it }
+                FolderChips(folders, folder) { if (it != folder) view.tick(); vm.folder.value = it }
             }
             val list = texts ?: return@LazyVerticalStaggeredGrid
             if (list.isEmpty()) item(key = "empty", span = StaggeredGridItemSpan.FullLine) {
@@ -206,13 +226,13 @@ fun LibraryScreen(onOpen: (String) -> Unit, onNew: () -> Unit, onTrash: () -> Un
             val (pinned, others) = list.partition { it.text.pinned }
             if (pinned.isNotEmpty()) {
                 item(key = "h-pinned", span = StaggeredGridItemSpan.FullLine) { SectionLabel("Épinglés") }
-                items(pinned, key = { it.text.id }) {
-                    TextCard(it, onClick = { onOpen(it.text.id) }, onLongClick = { actionsId = it.text.id }, modifier = Modifier.animateItem().rature(striking == it.text.id) { trash(it.text) })
+                itemsIndexed(pinned, key = { _, it -> it.text.id }) { i, it ->
+                    TextCard(it, onClick = { onOpen(it.text.id) }, onLongClick = { actionsId = it.text.id }, modifier = Modifier.animateItem().cascade(if (cascaded) -1 else i).rature(striking == it.text.id))
                 }
                 if (others.isNotEmpty()) item(key = "h-others", span = StaggeredGridItemSpan.FullLine) { SectionLabel("Autres textes") }
             }
-            items(others, key = { it.text.id }) {
-                TextCard(it, onClick = { onOpen(it.text.id) }, onLongClick = { actionsId = it.text.id }, modifier = Modifier.animateItem().rature(striking == it.text.id) { trash(it.text) })
+            itemsIndexed(others, key = { _, it -> it.text.id }) { i, it ->
+                TextCard(it, onClick = { onOpen(it.text.id) }, onLongClick = { actionsId = it.text.id }, modifier = Modifier.animateItem().cascade(if (cascaded) -1 else pinned.size + i).rature(striking == it.text.id))
             }
         }
     }
@@ -223,7 +243,7 @@ fun LibraryScreen(onOpen: (String) -> Unit, onNew: () -> Unit, onTrash: () -> Un
             onDismiss = { actionsId = null },
             onUpdate = vm::update,
             onMove = { moving = item.text },
-            onDelete = { striking = item.text.id },
+            onDelete = { trash(item.text) },
         )
     }
     moving?.let { t ->
@@ -244,6 +264,7 @@ private fun SectionLabel(text: String) {
 @Composable
 private fun SortMenu(vm: LibraryViewModel) {
     val sort by vm.sort.collectAsStateWithLifecycle()
+    val view = LocalView.current
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton({ open = true }) { Icon(Icons.AutoMirrored.Rounded.Sort, "Trier") }
@@ -251,7 +272,7 @@ private fun SortMenu(vm: LibraryViewModel) {
             Sort.entries.forEach { s ->
                 DropdownMenuItem(
                     text = { Text(s.label) },
-                    onClick = { vm.setSort(s); open = false },
+                    onClick = { if (s != sort) view.tick(); vm.setSort(s); open = false },
                     trailingIcon = { if (s == sort) Icon(Icons.Rounded.Check, "Sélectionné") },
                 )
             }
@@ -396,6 +417,7 @@ fun TextCard(
 @Composable
 private fun TextActions(t: TextEntity, onDismiss: () -> Unit, onUpdate: (TextEntity) -> Unit, onMove: () -> Unit, onDelete: () -> Unit) {
     val sheet = rememberBottomSheetState(SheetValue.Hidden)
+    val view = LocalView.current
     val scope = rememberCoroutineScope()
     fun closeThen(action: () -> Unit) {
         scope.launch { sheet.hide() }.invokeOnCompletion { onDismiss(); action() }
@@ -410,7 +432,7 @@ private fun TextActions(t: TextEntity, onDismiss: () -> Unit, onUpdate: (TextEnt
         )
         val itemColors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
         ListItem(
-            onClick = { closeThen { onUpdate(t.copy(pinned = !t.pinned)) } },
+            onClick = { view.click(); closeThen { onUpdate(t.copy(pinned = !t.pinned)) } },
             leadingContent = { Icon(if (t.pinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin, null) },
             colors = itemColors,
         ) { Text(if (t.pinned) "Désépingler" else "Épingler") }

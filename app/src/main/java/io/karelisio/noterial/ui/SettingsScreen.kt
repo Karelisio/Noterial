@@ -13,14 +13,23 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.MoveToInbox
 import androidx.compose.material.icons.outlined.VerifiedUser
+import androidx.compose.material.icons.outlined.Vibration
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
+import androidx.core.content.edit
+import io.karelisio.noterial.AppGraph
 import androidx.compose.ui.unit.dp
 import io.karelisio.noterial.backup.BackupSettings
 import io.karelisio.noterial.backup.ConnectStep
@@ -45,6 +54,19 @@ fun SettingsScreen(onBack: () -> Unit, onAbout: () -> Unit, onPermissions: () ->
                 supportingContent = { Text("Fichier .backup ou .doc d'une sauvegarde ColorNote") },
                 leadingContent = { Icon(Icons.Outlined.MoveToInbox, null) },
             ) { Text("Importer depuis ColorNote") }
+            var haptics by remember { mutableStateOf(AppGraph.prefs.getBoolean(PREF_HAPTICS, true)) }
+            val view = LocalView.current
+            ListItem(
+                checked = haptics,
+                onCheckedChange = { on ->
+                    haptics = on
+                    AppGraph.prefs.edit { putBoolean(PREF_HAPTICS, on) }
+                    view.click() // seulement à l'activation : le réglage vient d'être écrit
+                },
+                supportingContent = { Text("Petits retours au toucher : crans, bascules, validations, erreurs") },
+                leadingContent = { Icon(Icons.Outlined.Vibration, null) },
+                trailingContent = { Switch(haptics, null) },
+            ) { Text("Vibrations de l'interface") }
             ListItem(
                 onClick = onPermissions,
                 supportingContent = { Text("Notifications, micro, mises à jour, batterie") },

@@ -1,6 +1,8 @@
 package io.karelisio.noterial.audio
 
-import android.provider.Settings
+import androidx.compose.ui.platform.LocalView
+import io.karelisio.noterial.ui.click
+import io.karelisio.noterial.ui.tick
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
@@ -62,7 +64,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -74,18 +75,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.graphics.shapes.Morph
-
-/** « Réduire les animations » (échelle d'animation à 0) : pas de pulsation ni d'effets décoratifs. */
-@Composable
-fun rememberReducedMotion(): Boolean {
-    val context = LocalContext.current
-    return remember { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
-}
+import io.karelisio.noterial.ui.rememberReducedMotion
 
 /** Lecteur compact de l'instru, sous l'éditeur ; se déplie pour la boucle, la boucle A-B et la vitesse. */
 @Composable
 fun InstruBar(audio: AudioViewModel, onReplace: () -> Unit, onRemove: () -> Unit, modifier: Modifier = Modifier) {
     var expanded by rememberSaveable { mutableStateOf(false) }
+    val view = LocalView.current
     Surface(
         modifier.fillMaxWidth().padding(horizontal = 12.dp),
         shape = RoundedCornerShape(28.dp),
@@ -120,7 +116,7 @@ fun InstruBar(audio: AudioViewModel, onReplace: () -> Unit, onRemove: () -> Unit
             }
             if (expanded) {
                 Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    ToggleButton(audio.repeat, { audio.toggleRepeat() }) {
+                    ToggleButton(audio.repeat, { view.click(); audio.toggleRepeat() }) {
                         Icon(Icons.Rounded.Repeat, null, Modifier.size(18.dp))
                         Text("Boucle", Modifier.padding(start = 6.dp))
                     }
@@ -143,7 +139,7 @@ fun InstruBar(audio: AudioViewModel, onReplace: () -> Unit, onRemove: () -> Unit
                     Icon(Icons.Rounded.Speed, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     Slider(
                         audio.speed,
-                        audio::changeSpeed,
+                        { if (snapSpeed(it) != audio.speed) view.tick(); audio.changeSpeed(it) },
                         Modifier.weight(1f).padding(horizontal = 12.dp).semantics { contentDescription = "Vitesse de l'instru" },
                         valueRange = MIN_SPEED..MAX_SPEED,
                         steps = 19, // crans de 0,05

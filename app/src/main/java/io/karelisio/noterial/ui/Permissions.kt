@@ -207,9 +207,10 @@ fun MorphingBadge(
 ) {
     val motion = MaterialTheme.motionScheme
     val scheme = MaterialTheme.colorScheme
-    val breathe = rememberInfiniteTransition("badge")
-    val wave by breathe.animateFloat(0f, 1f, infiniteRepeatable(tween(2400), RepeatMode.Reverse), "morph")
-    val spin by breathe.animateFloat(0f, 360f, infiniteRepeatable(tween(20_000, easing = LinearEasing)), "spin")
+    // Animations réduites : forme fixe, sans respiration ni rotation.
+    val breathe = if (rememberReducedMotion()) null else rememberInfiniteTransition("badge")
+    val wave = breathe?.animateFloat(0f, 1f, infiniteRepeatable(tween(2400), RepeatMode.Reverse), "morph")
+    val spin = breathe?.animateFloat(0f, 360f, infiniteRepeatable(tween(20_000, easing = LinearEasing)), "spin")
     // 0 = forme vivante, 1 = cercle accordé ; ressort pour l'effet « pop ».
     val settle = remember { Animatable(if (done) 1f else 0f) }
     LaunchedEffect(done) { settle.animateTo(if (done) 1f else 0f, motion.slowSpatialSpec()) }
@@ -221,10 +222,10 @@ fun MorphingBadge(
         contentAlignment = Alignment.Center,
     ) {
         val s = settle.value
-        val shape = if (s > 0.01f) MorphShape(toCircle, s.coerceIn(0f, 1f)) else MorphShape(living, wave)
+        val shape = if (s > 0.01f) MorphShape(toCircle, s.coerceIn(0f, 1f)) else MorphShape(living, wave?.value ?: 0f)
         Box(
             Modifier.fillMaxSize()
-                .graphicsLayer { rotationZ = spin * (1f - s.coerceIn(0f, 1f)); scaleX = 0.92f + 0.08f * s; scaleY = scaleX }
+                .graphicsLayer { rotationZ = (spin?.value ?: 0f) * (1f - s.coerceIn(0f, 1f)); scaleX = 0.92f + 0.08f * s; scaleY = scaleX }
                 .background(container, shape),
         )
         AnimatedContent(

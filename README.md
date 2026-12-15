@@ -38,7 +38,7 @@ Sur un nouveau téléphone, reconnecte-toi au même dépôt : tout revient.
 - Qualité d'une rime = phonèmes finaux communs, même son final requis : ≥ 3 riche, 2 suffisante, sinon (ou même voyelle seule) assonance. « béton / peloton » (t + on) est donc suffisante.
 - Propositions : le mot, ses homophones (formes fléchies : « bétons », « pareille ») et ses composés (« tiers-monde ») sont exclus ; les assonances viennent des mots finissant par la même voyelle, seule ou suivie d'une consonne.
 - Surlignage : une sonorité est colorée dès que deux mots différents la portent, dans tout le texte (tous blocs) ; les mots outils (≤ 2 lettres ou liste courte) ne comptent qu'en fin de vers ; toutes les occurrences d'un mot coloré le sont.
-- Toucher un mot ouvre le bandeau de rimes (fermé dès qu'on tape) ; la rime choisie s'insère après le mot touché, jamais au milieu, espaces ajoutées au besoin.
+- Toucher un mot ouvre le bandeau de rimes (fermé dès qu'on tape) ; seul un appui court qui place le curseur sans changer le texte l'ouvre, jamais la frappe, le clavier, les flèches ou les poignées ; la rime choisie s'insère après le mot touché, jamais au milieu, espaces ajoutées au besoin.
 - Sauvegarde : un changement est « en attente » dès qu'une écriture touche les textes (observateur Room), envoyé 30 s après la dernière ou au passage en arrière-plan ; le sha git du Markdown, calculé sur le téléphone, dit si un fichier a changé.
 - Chemins : le dossier garde son nom lisible (seuls `\ / : * ? " < > |` deviennent `_`), le titre devient un slug sans accents (60 caractères, « sans-titre » si vide).
 - Conflit : la version GitHub devient un nouveau texte « Titre (version GitHub du <date de sa dernière modification>) » ; ses mémos restent rattachés au texte d'origine.
@@ -65,6 +65,10 @@ Sur un nouveau téléphone, reconnecte-toi au même dépôt : tout revient.
 - « La rime s'allume » : comparaison avec l'état d'après la dernière pause d'écriture d'au moins 600 ms (pas d'onde sur un mot à moitié tapé) ; seule une sonorité qui passe à deux mots s'allume, pas un groupe qui grossit ; l'onde joue même surlignage coupé et ne relie que les mots à l'écran.
 - « La rature » : trait couleur erreur, sur la mise à la corbeille (bibliothèque), la suppression d'un bloc, la suppression définitive et « Vider » (toutes les cartes affichées raturées ensemble).
 - États vides : même illustration (forme qui morphe, formes qui flottent, bulle-onde) autour de l'icône de chaque cas ; un dossier filtré vide propose « Voir tous les textes », une recherche sans résultat « Effacer la recherche ».
+- Vibrations de l'interface (Réglages, activées par défaut, en plus du réglage système) : cran pour les filtres, dossiers, tri, pages de l'accueil et curseurs (vitesse de l'instru à chaque pas, prompteur tous les 10 dp/s) ; clic pour les bascules, la prise d'un bloc et l'insertion d'une rime ; confirmation pour les validations ; double sec pour les erreurs affichées (pas pour une erreur déjà là à l'ouverture d'un écran). Jamais pendant la frappe.
+- Rature : la suppression part dans `AppGraph.scope` dès le choix, après la durée de l'animation ; la quitter avant ne l'annule plus. L'annulation de la corbeille reste dans le snackbar, montré à la fin de la rature.
+- Cascade : les cartes de la bibliothèque n'entrent en cascade qu'au premier affichage (pas au retour de l'éditeur, ni au défilement) ; les rimes à chaque nouveau mot touché.
+- Animations réduites (échelle d'animation système à 0) : formes figées (pastilles, états vides, beat), ondes des indicateurs aplaties, pas de cascade ni de rature animée ; le splash (vecteur animé) suit déjà ce réglage système.
 
 ## Licences
 

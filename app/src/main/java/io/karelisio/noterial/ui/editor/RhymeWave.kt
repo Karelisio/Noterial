@@ -48,7 +48,7 @@ fun RhymeWaveOverlay(wave: RhymeWave?, fields: Map<String, Placed>, colors: Map<
     LaunchedEffect(wave) {
         if (wave == null) return@LaunchedEffect
         progress.snapTo(0f)
-        progress.animateTo(1f, tween(WAVE_MS, easing = LinearEasing))
+        progress.animateTo(1f, tween(WAVE_MS, easing = LinearEasing)) // chronologie : course puis fondu, chacun avec sa courbe
     }
     Spacer(
         modifier.clearAndSetSemantics {}.clipToBounds().onGloballyPositioned { origin[0] = it }.drawBehind {

@@ -1,5 +1,13 @@
 package io.karelisio.noterial.audio
 
+import androidx.compose.material3.WavyProgressIndicatorDefaults
+import androidx.compose.ui.platform.LocalView
+import io.karelisio.noterial.ui.OnChange
+import io.karelisio.noterial.ui.click
+import io.karelisio.noterial.ui.confirm
+import io.karelisio.noterial.ui.reject
+import io.karelisio.noterial.ui.rememberReducedMotion
+import io.karelisio.noterial.ui.Flat
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -99,6 +107,8 @@ private fun Recorder(blockId: String, audio: AudioViewModel, onBeforeRecord: () 
     val motion = MaterialTheme.motionScheme
     var withInstru by rememberSaveable { mutableStateOf(false) }
     var denied by remember { mutableStateOf(false) }
+    val view = LocalView.current
+    OnChange(audio.recordError) { if (it) view.reject() }
     fun start() {
         onBeforeRecord()
         audio.startRecording(blockId, withInstru)
@@ -120,7 +130,7 @@ private fun Recorder(blockId: String, audio: AudioViewModel, onBeforeRecord: () 
                     RecordingDot(audio.recordLevel, Modifier.padding(horizontal = 12.dp))
                     Elapsed(audio.recordingSince, Modifier.weight(1f))
                     FilledIconButton(
-                        { audio.stopRecording() },
+                        { if (audio.stopRecording()) view.confirm() },
                         Modifier.size(48.dp),
                         colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.error),
                     ) { Icon(Icons.Rounded.Stop, "Arrêter l'enregistrement") }
@@ -129,7 +139,7 @@ private fun Recorder(blockId: String, audio: AudioViewModel, onBeforeRecord: () 
                         if (audio.instruUri != null) {
                             FilterChip(
                                 withInstru,
-                                { withInstru = !withInstru },
+                                { view.click(); withInstru = !withInstru },
                                 { Text("Avec l'instru") },
                                 leadingIcon = { Icon(Icons.Rounded.Headphones, null, Modifier.size(18.dp)) },
                             )
@@ -172,7 +182,8 @@ private fun Recorder(blockId: String, audio: AudioViewModel, onBeforeRecord: () 
 @Composable
 private fun RecordingDot(level: Float, modifier: Modifier = Modifier) {
     val reduced = rememberReducedMotion()
-    val breath by rememberInfiniteTransition(label = "rec").animateFloat(1f, if (reduced) 1f else 0.7f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "souffle")
+    val breath = if (reduced) 1f
+    else rememberInfiniteTransition(label = "rec").animateFloat(1f, 0.7f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "souffle").value
     val voice by animateFloatAsState(if (reduced) 0f else level.coerceIn(0f, 1f), MaterialTheme.motionScheme.fastEffectsSpec(), label = "voix")
     Box(modifier.size(28.dp), contentAlignment = Alignment.Center) {
         Box(Modifier.size(16.dp).scale(breath + voice * 0.6f).background(MaterialTheme.colorScheme.error, CircleShape))
@@ -203,6 +214,7 @@ private fun Elapsed(since: Long, modifier: Modifier = Modifier) {
 private fun MemoRow(memo: Memo, audio: AudioViewModel) {
     val playing = audio.memoPlaying == memo.file
     var confirm by remember { mutableStateOf(false) }
+    val reduced = rememberReducedMotion()
     Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         FilledTonalIconButton({ audio.toggleMemo(memo) }, Modifier.size(40.dp)) {
             Icon(if (playing) Icons.Rounded.Stop else Icons.Rounded.PlayArrow, if (playing) "Arrêter le mémo" else "Écouter le mémo")
@@ -215,7 +227,7 @@ private fun MemoRow(memo: Memo, audio: AudioViewModel) {
             )
             if (playing) {
                 Spacer(Modifier.size(4.dp))
-                LinearWavyProgressIndicator({ audio.memoProgress }, Modifier.fillMaxWidth())
+                LinearWavyProgressIndicator({ audio.memoProgress }, Modifier.fillMaxWidth(), amplitude = if (reduced) Flat else WavyProgressIndicatorDefaults.indicatorAmplitude)
             } else {
                 Text(formatDuration(memo.durationMs), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

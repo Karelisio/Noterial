@@ -1,5 +1,7 @@
 package io.karelisio.noterial.ui.editor
 
+import androidx.compose.ui.platform.LocalView
+import io.karelisio.noterial.ui.confirm
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -99,6 +101,7 @@ fun HistoryScreen(id: String, vm: EditorViewModel, onBack: () -> Unit) {
     BackHandler(selected != null) { selectedId = null }
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val motion = MaterialTheme.motionScheme
+    val view = LocalView.current
 
     Scaffold(
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
@@ -112,7 +115,7 @@ fun HistoryScreen(id: String, vm: EditorViewModel, onBack: () -> Unit) {
         },
         floatingActionButton = {
             if (selected != null) ExtendedFloatingActionButton(
-                onClick = { vm.restoreVersion(selected.markdown); onBack() },
+                onClick = { view.confirm(); vm.restoreVersion(selected.markdown); onBack() },
                 icon = { Icon(Icons.Rounded.Restore, null) },
                 text = { Text("Restaurer cette version") },
             )
