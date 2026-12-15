@@ -12,6 +12,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -41,6 +42,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DragHandle
+import androidx.compose.material.icons.rounded.Highlight
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.UnfoldLess
@@ -51,6 +53,8 @@ import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -64,7 +68,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -74,22 +80,30 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
+import androidx.core.content.edit
 import androidx.lifecycle.viewmodel.compose.viewModel
+import io.karelisio.noterial.AppGraph
 import io.karelisio.noterial.data.BlockEntity
 import io.karelisio.noterial.data.BlockType
 import io.karelisio.noterial.data.blockLabel
 import io.karelisio.noterial.markdown.MarkdownCodec
+import io.karelisio.noterial.rhyme.Analysis
+import io.karelisio.noterial.rhyme.RhymeEngine
 import io.karelisio.noterial.ui.SaveStatus
 import io.karelisio.noterial.ui.SaveStatusChip
 import io.karelisio.noterial.ui.sharedContainer
 import io.karelisio.noterial.ui.theme.cardColor
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.withContext
 import sh.calvin.reorderable.ReorderableCollectionItemScope
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
@@ -98,6 +112,7 @@ import java.io.File
 /** Corps des paroles : grand, aéré (interligne 1,6). */
 private val LyricsSize = 20.sp
 private val LyricsLineHeight = 32.sp
+private const val PREF_RHYMES = "surligner_rimes"
 
 @Composable
 fun EditorScreen(id: String, isNew: Boolean, onBack: () -> Unit) {
@@ -119,7 +134,25 @@ fun EditorScreen(id: String, isNew: Boolean, onBack: () -> Unit) {
     }
     val dragged by list.interactionSource.collectIsDraggedAsState()
     LaunchedEffect(dragged) { if (dragged) typing = false }
-    val onTyped: () -> Unit = { keystrokes++ }
+
+    // Rimes : mot touché (bandeau), surlignage mémorisé, analyse du texte hors du thread UI.
+    var tapped by remember { mutableStateOf<Pair<String, String>?>(null) } // id du bloc, mot
+    var barOpen by remember { mutableStateOf(false) }
+    var highlight by remember { mutableStateOf(AppGraph.prefs.getBoolean(PREF_RHYMES, true)) }
+    var analysis by remember { mutableStateOf(Analysis()) }
+    val contents = doc?.blocks?.associate { it.id to it.content }
+    LaunchedEffect(contents) {
+        contents ?: return@LaunchedEffect
+        delay(150) // debounce léger : on analyse quand la frappe marque une pause
+        analysis = withContext(Dispatchers.Default) { RhymeEngine.analyze(contents, AppGraph.lexique.phonetizer) }
+    }
+    val colors = if (highlight) rhymeColors(analysis.groups) else emptyMap()
+    val onWord: (String, String?) -> Unit = { blockId, word ->
+        if (word != null) tapped = blockId to word
+        barOpen = word != null
+    }
+    val onTyped: () -> Unit = { keystrokes++; barOpen = false }
+    val barSpace by animateDpAsState(if (barOpen) 68.dp else 0.dp, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "bandeau")
 
     LaunchedEffect(vm.focusBlock) {
         val target = vm.focusBlock ?: return@LaunchedEffect
@@ -150,13 +183,13 @@ fun EditorScreen(id: String, isNew: Boolean, onBack: () -> Unit) {
                     start = padding.calculateStartPadding(dir) + 20.dp,
                     end = padding.calculateEndPadding(dir) + 20.dp,
                     top = padding.calculateTopPadding(),
-                    bottom = padding.calculateBottomPadding() + 112.dp,
+                    bottom = padding.calculateBottomPadding() + 112.dp + barSpace,
                 ),
             ) {
                 item(key = TITLE) { TitleField(vm, onTyped) }
                 items(doc.blocks, key = { it.id }) { block ->
                     ReorderableItem(reorder, key = block.id) { dragging ->
-                        BlockItem(block, dragging, vm, onTyped)
+                        BlockItem(block, dragging, vm, onTyped, colors, analysis.syllables[block.id], onWord)
                     }
                 }
                 if (doc.blocks.isEmpty()) item(key = "add") {
@@ -167,22 +200,41 @@ fun EditorScreen(id: String, isNew: Boolean, onBack: () -> Unit) {
                 }
             }
 
-            AnimatedVisibility(
-                visible = doc != null && !typing,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = padding.calculateBottomPadding() + 16.dp),
-                enter = slideInVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { it } + fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
-                exit = slideOutVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it } + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
+            Column(
+                Modifier.align(Alignment.BottomCenter).padding(bottom = padding.calculateBottomPadding() + 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                HorizontalFloatingToolbar(
-                    expanded = true,
-                    floatingActionButton = {
-                        FloatingToolbarDefaults.VibrantFloatingActionButton({ vm.addAfter(null) }) { Icon(Icons.Rounded.Add, "Ajouter un bloc") }
-                    },
-                    colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(),
+                AnimatedVisibility(
+                    visible = barOpen,
+                    enter = slideInVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { it / 2 } + fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
+                    exit = slideOutVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it / 2 } + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
                 ) {
-                    IconButton({ vm.undo() }, enabled = vm.canUndo) { Icon(Icons.AutoMirrored.Rounded.Undo, "Annuler") }
-                    IconButton({ vm.redo() }, enabled = vm.canRedo) { Icon(Icons.AutoMirrored.Rounded.Redo, "Rétablir") }
-                    IconButton({ vm.doc?.let { shareTxt(context, it) } }) { Icon(Icons.Rounded.Share, "Partager en .txt") }
+                    tapped?.let { (blockId, word) ->
+                        RhymeBar(word, onPick = { vm.insertWord(blockId, it); barOpen = false }, onClose = { barOpen = false })
+                    }
+                }
+                AnimatedVisibility(
+                    visible = doc != null && !typing,
+                    enter = slideInVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { it } + fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
+                    exit = slideOutVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it } + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
+                ) {
+                    HorizontalFloatingToolbar(
+                        expanded = true,
+                        floatingActionButton = {
+                            FloatingToolbarDefaults.VibrantFloatingActionButton({ vm.addAfter(null) }) { Icon(Icons.Rounded.Add, "Ajouter un bloc") }
+                        },
+                        colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(),
+                    ) {
+                        IconButton({ vm.undo() }, enabled = vm.canUndo) { Icon(Icons.AutoMirrored.Rounded.Undo, "Annuler") }
+                        IconButton({ vm.redo() }, enabled = vm.canRedo) { Icon(Icons.AutoMirrored.Rounded.Redo, "Rétablir") }
+                        IconToggleButton(
+                            highlight,
+                            { on -> highlight = on; AppGraph.prefs.edit { putBoolean(PREF_RHYMES, on) } },
+                            colors = IconButtonDefaults.iconToggleButtonVibrantColors(),
+                        ) { Icon(Icons.Rounded.Highlight, "Surligner les rimes") }
+                        IconButton({ vm.doc?.let { shareTxt(context, it) } }) { Icon(Icons.Rounded.Share, "Partager en .txt") }
+                    }
                 }
             }
         }
@@ -225,7 +277,15 @@ private fun TitleField(vm: EditorViewModel, onTyped: () -> Unit) {
 }
 
 @Composable
-private fun ReorderableCollectionItemScope.BlockItem(block: BlockEntity, dragging: Boolean, vm: EditorViewModel, onTyped: () -> Unit) {
+private fun ReorderableCollectionItemScope.BlockItem(
+    block: BlockEntity,
+    dragging: Boolean,
+    vm: EditorViewModel,
+    onTyped: () -> Unit,
+    rhymes: Map<String, Color>,
+    syllables: List<Int>?,
+    onWord: (String, String?) -> Unit,
+) {
     val elevation by animateDpAsState(if (dragging) 8.dp else 0.dp, label = "drag")
     val focus = remember { FocusRequester() }
     if (vm.focusBlock == block.id && !block.collapsed) LaunchedEffect(Unit) {
@@ -250,13 +310,21 @@ private fun ReorderableCollectionItemScope.BlockItem(block: BlockEntity, draggin
             if (block.collapsed) {
                 Text(
                     block.content.lineSequence().firstOrNull { it.isNotBlank() } ?: "…",
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Déplier") { vm.toggleCollapsed(block.id) }.padding(horizontal = 8.dp),
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Déplier") { vm.toggleCollapsed(block.id) }.padding(start = Gutter, end = 8.dp),
                     style = lyricsStyle().copy(color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             } else {
-                BlockField(vm.field(block), { vm.setContent(block.id, it); onTyped() }, Modifier.padding(horizontal = 8.dp).focusRequester(focus))
+                val field = vm.field(block)
+                BlockField(
+                    field,
+                    { vm.setContent(block.id, it); onTyped() },
+                    Modifier.padding(end = 8.dp).focusRequester(focus),
+                    rhymes = rhymes,
+                    syllables = syllables,
+                    onCursor = { onWord(block.id, RhymeEngine.wordAt(field.text, it)?.let { r -> field.text.substring(r.first, r.last + 1) }) },
+                )
             }
         }
     }
@@ -313,9 +381,29 @@ private fun lyricsStyle() = MaterialTheme.typography.bodyLarge.copy(
     color = MaterialTheme.colorScheme.onSurface,
 )
 
-/** Champ de saisie d'un bloc, isolé pour être décoré plus tard (rimes, syllabes en marge). */
+/**
+ * Champ de saisie d'un bloc : rimes surlignées ([rhymes], mot en minuscules → couleur), syllabes de chaque vers
+ * dans la marge, et [onCursor] quand le curseur bouge sans que le texte change (un mot touché).
+ */
 @Composable
-fun BlockField(state: TextFieldState, onChange: (String) -> Unit, modifier: Modifier = Modifier, textStyle: TextStyle = lyricsStyle()) {
+fun BlockField(
+    state: TextFieldState,
+    onChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    textStyle: TextStyle = lyricsStyle(),
+    rhymes: Map<String, Color> = emptyMap(),
+    syllables: List<Int>? = null,
+    onCursor: (Int) -> Unit = {},
+) {
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val cursorMoved by rememberUpdatedState(onCursor)
+    LaunchedEffect(state) {
+        var last = state.text.toString()
+        snapshotFlow { state.text.toString() to state.selection }.drop(1).collect { (text, selection) ->
+            if (text == last && selection.collapsed) cursorMoved(selection.start)
+            last = text
+        }
+    }
     BasicTextField(
         state = state,
         modifier = modifier.fillMaxWidth(),
@@ -324,10 +412,14 @@ fun BlockField(state: TextFieldState, onChange: (String) -> Unit, modifier: Modi
         textStyle = textStyle,
         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+        onTextLayout = { layout = it() },
         decorator = { inner ->
-            Box {
-                if (state.text.isEmpty()) Text("Écris ici…", style = textStyle, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
-                inner()
+            Row {
+                SyllableGutter(syllables, layout)
+                Box(Modifier.weight(1f).rhymeHighlights(layout, rhymes, textStyle.fontSize)) {
+                    if (state.text.isEmpty()) Text("Écris ici…", style = textStyle, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
+                    inner()
+                }
             }
         },
     )

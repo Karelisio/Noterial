@@ -2,7 +2,9 @@ package io.karelisio.noterial.ui.editor
 
 import android.os.SystemClock
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.insert
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.ui.text.TextRange
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -12,6 +14,7 @@ import io.karelisio.noterial.AppGraph
 import io.karelisio.noterial.data.BlockEntity
 import io.karelisio.noterial.data.BlockType
 import io.karelisio.noterial.data.TextEntity
+import io.karelisio.noterial.rhyme.RhymeEngine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import java.util.UUID
@@ -62,6 +65,21 @@ class EditorViewModel(private val id: String) : ViewModel() {
     fun setContent(blockId: String, content: String) {
         if (doc?.blocks?.find { it.id == blockId }?.content != content) typed { it.mapBlock(blockId) { copy(content = content) } }
     }
+    /** Insère [word] juste après le mot sous le curseur du bloc, séparé par des espaces. */
+    fun insertWord(blockId: String, word: String) {
+        val state = fields[blockId] ?: return
+        val text = state.text
+        val cursor = state.selection.start
+        val at = RhymeEngine.wordAt(text, cursor)?.let { it.last + 1 } ?: cursor
+        val before = if (at > 0 && !text[at - 1].isWhitespace()) " " else ""
+        val after = if (at < text.length && !text[at].isWhitespace()) " " else ""
+        state.edit {
+            insert(at, before + word + after)
+            selection = TextRange(at + before.length + word.length)
+        }
+        setContent(blockId, state.text.toString())
+    }
+
     fun setType(blockId: String, type: BlockType) = structural { it.mapBlock(blockId) { copy(type = type.name) } }
     fun toggleCollapsed(blockId: String) = update { it.mapBlock(blockId) { copy(collapsed = !collapsed) } }
     fun delete(blockId: String) = structural { it.copy(blocks = it.blocks.filterNot { b -> b.id == blockId }) }

@@ -34,7 +34,14 @@ Sur un nouveau téléphone, reconnecte-toi au même dépôt : tout revient.
 - Bloc ajouté : Refrain après un Couplet, sinon Couplet. Annuler/rétablir place le curseur en fin de champ.
 - Outils de l'éditeur masqués pendant la frappe, de retour après 1,5 s de pause ou au défilement.
 - Partage : vrai fichier `.txt` (FileProvider, cache `partage/`) envoyé par `ACTION_SEND`.
+- Syllabes : compte « parlé » d'après Lexique (e muet final non compté ; ni élision entre mots, ni liaison, ni diérèse), somme des mots du vers ; mots absents de Lexique : règles graphème → phonème. La marge est toujours affichée (seul le surlignage a un interrupteur, activé par défaut).
+- Qualité d'une rime = phonèmes finaux communs, même son final requis : ≥ 3 riche, 2 suffisante, sinon (ou même voyelle seule) assonance. « béton / peloton » (t + on) est donc suffisante.
+- Propositions : le mot, ses homophones (formes fléchies : « bétons », « pareille ») et ses composés (« tiers-monde ») sont exclus ; les assonances viennent des mots finissant par la même voyelle, seule ou suivie d'une consonne.
+- Surlignage : une sonorité est colorée dès que deux mots différents la portent, dans tout le texte (tous blocs) ; les mots outils (≤ 2 lettres ou liste courte) ne comptent qu'en fin de vers ; toutes les occurrences d'un mot coloré le sont.
+- Toucher un mot ouvre le bandeau de rimes (fermé dès qu'on tape) ; la rime choisie s'insère après le mot touché, jamais au milieu, espaces ajoutées au besoin.
 
 ## Licences
 
 Code : voir le dépôt. Skills `.claude/skills/ponytail*` : MIT © DietrichGebert.
+
+Rimes et syllabes : **Lexique 3.83** — Boris New & Christophe Pallier, [www.lexique.org](http://www.lexique.org) — licence [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.fr). La base dérivée embarquée (`app/src/main/assets/lexique.db`, produite par `tools/build_lexique.py`) est diffusée sous la même licence. Référence : New, B., Pallier, C., Brysbaert, M., & Ferrand, L. (2004). Lexique 2 : A New French Lexical Database. *Behavior Research Methods*, 36(3), 516-524.

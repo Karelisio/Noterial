@@ -20,6 +20,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import io.karelisio.noterial.ui.AboutScreen
 import io.karelisio.noterial.ui.LocalNavScope
 import io.karelisio.noterial.ui.LocalSharedScope
 import io.karelisio.noterial.ui.SettingsScreen
@@ -34,6 +35,7 @@ import java.util.UUID
 @Serializable data class Editor(val id: String, val isNew: Boolean = false)
 @Serializable data object Trash
 @Serializable data object Settings
+@Serializable data object About
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -78,7 +80,8 @@ private fun NoterialNav() {
                     EditorScreen(route.id, route.isNew, onBack = { e.back() })
                 }
                 screen<Trash> { e -> TrashScreen(onBack = { e.back() }) }
-                screen<Settings> { e -> SettingsScreen(onBack = { e.back() }) }
+                screen<Settings> { e -> SettingsScreen(onBack = { e.back() }, onAbout = { e.go(About) }) }
+                screen<About> { e -> AboutScreen(onBack = { e.back() }) }
             }
         }
     }

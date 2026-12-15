@@ -6,6 +6,7 @@ import android.content.SharedPreferences
 import androidx.room.Room
 import io.karelisio.noterial.data.NoterialDb
 import io.karelisio.noterial.data.TextDao
+import io.karelisio.noterial.rhyme.Lexique
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -25,6 +26,8 @@ object AppGraph {
         private set
     lateinit var prefs: SharedPreferences
         private set
+    lateinit var lexique: Lexique
+        private set
 
     /** Survit aux écrans : une écriture lancée en quittant l'éditeur va jusqu'au bout. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -35,6 +38,7 @@ object AppGraph {
     fun init(context: Context) {
         dao = Room.databaseBuilder(context, NoterialDb::class.java, "noterial.db").build().texts()
         prefs = context.getSharedPreferences("noterial", Context.MODE_PRIVATE)
+        lexique = Lexique(context)
         scope.launch { dao.purge(System.currentTimeMillis() - 30L * 24 * 3600 * 1000) }
     }
 }
