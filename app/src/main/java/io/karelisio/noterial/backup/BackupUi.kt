@@ -169,10 +169,8 @@ class GitHubConnectViewModel(start: ConnectStep) : ViewModel() {
         val same = withContext(Dispatchers.IO) {
             val r = gh.get("/repos/$name") as JSONObject
             if (!r.optBoolean("private")) throw IllegalStateException("Ce dépôt est public : tout le monde pourrait lire tes textes. Choisis un dépôt privé.")
-            if (r.optJSONObject("permissions")?.optBoolean("push") != true) {
-                throw IllegalStateException("Ce jeton ne peut pas écrire dans ce dépôt : dans le jeton, donne « Contents » en « Read and write ».")
-            }
             repo = r.getString("full_name")
+            Backup.checkWrite(gh, repo, r.getString("default_branch"))
             val same = repo == Backup.state.value.repo
             if (!same) scan = Backup.scan(gh, repo)
             Backup.connect(token.text.trim().toString(), repo)
@@ -448,14 +446,7 @@ fun GitHubConnectScreen(start: ConnectStep, onBack: () -> Unit) {
 @Composable
 fun BackupSettings(onConnect: (ConnectStep) -> Unit) {
     val state by Backup.state.collectAsStateWithLifecycle()
-    val context = LocalContext.current
     var confirmDisconnect by remember { mutableStateOf(false) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        uri ?: return@rememberLauncherForActivityResult
-        context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-        val name = DocumentFile.fromTreeUri(context, uri)?.name ?: "Dossier choisi"
-        AppGraph.scope.launch { Backup.setCopyFolder(uri.toString(), name) }
-    }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SettingsLabel("Sauvegarde GitHub")
@@ -498,22 +489,7 @@ fun BackupSettings(onConnect: (ConnectStep) -> Unit) {
         }
 
         SettingsLabel("Copie locale")
-        SettingsCard {
-            Header(
-                icon = Icons.Outlined.Folder,
-                title = state.copyFolder ?: "Aucun dossier",
-                subtitle = when {
-                    state.copyFolder == null -> "Une copie Markdown de tes textes (et de leurs mémos) dans un dossier du téléphone, même sans GitHub."
-                    state.lastCopyAt == 0L -> "Copie en préparation…"
-                    else -> "Copié ${relative(state.lastCopyAt)}"
-                },
-            )
-            ErrorCard(state.copyError)
-            StepActions {
-                FilledTonalButton({ picker.launch(null) }) { Text(if (state.copyFolder == null) "Choisir un dossier" else "Changer de dossier") }
-                if (state.copyFolder != null) TextButton({ AppGraph.scope.launch { Backup.clearCopyFolder() } }) { Text("Arrêter la copie") }
-            }
-        }
+        LocalCopySettings()
     }
 
     if (confirmDisconnect) AlertDialog(
@@ -529,6 +505,35 @@ fun BackupSettings(onConnect: (ConnectStep) -> Unit) {
         },
         dismissButton = { TextButton({ confirmDisconnect = false }) { Text("Annuler") } },
     )
+}
+
+/** Carte « Copie locale » : dossier du téléphone qui reçoit une copie Markdown (Réglages, accueil). */
+@Composable
+fun LocalCopySettings() {
+    val state by Backup.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
+        context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        val name = DocumentFile.fromTreeUri(context, uri)?.name ?: "Dossier choisi"
+        AppGraph.scope.launch { Backup.setCopyFolder(uri.toString(), name) }
+    }
+    SettingsCard {
+        Header(
+            icon = Icons.Outlined.Folder,
+            title = state.copyFolder ?: "Aucun dossier",
+            subtitle = when {
+                state.copyFolder == null -> "Une copie Markdown de tes textes (et de leurs mémos) dans un dossier du téléphone, même sans GitHub."
+                state.lastCopyAt == 0L -> "Copie en préparation…"
+                else -> "Copié ${relative(state.lastCopyAt)}"
+            },
+        )
+        ErrorCard(state.copyError)
+        StepActions {
+            FilledTonalButton({ picker.launch(null) }) { Text(if (state.copyFolder == null) "Choisir un dossier" else "Changer de dossier") }
+            if (state.copyFolder != null) TextButton({ AppGraph.scope.launch { Backup.clearCopyFolder() } }) { Text("Arrêter la copie") }
+        }
+    }
 }
 
 private fun relative(at: Long) = DateUtils.getRelativeTimeSpanString(at, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString().lowercase()

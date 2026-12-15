@@ -33,6 +33,11 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import io.karelisio.noterial.ui.AboutScreen
+import io.karelisio.noterial.ui.ONBOARDED
+import io.karelisio.noterial.ui.OnboardingScreen
+import io.karelisio.noterial.ui.PermissionsScreen
+import io.karelisio.noterial.update.UpdateSheet
+import io.karelisio.noterial.update.Updater
 import io.karelisio.noterial.ui.LocalNavScope
 import io.karelisio.noterial.ui.LocalSharedScope
 import io.karelisio.noterial.ui.SettingsScreen
@@ -51,6 +56,8 @@ import java.util.UUID
 @Serializable data class BackupConnect(val start: ConnectStep)
 @Serializable data class VersionHistory(val id: String)
 @Serializable data class ImportColorNote(val uri: String? = null)
+@Serializable data object Onboarding
+@Serializable data object Permissions
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -64,7 +71,13 @@ class MainActivity : ComponentActivity() {
             Intent.ACTION_VIEW -> intent.data
             else -> null
         }
-        setContent { NoterialTheme { NoterialNav(open, shared?.toString()) } }
+        if (savedInstanceState == null) Updater.check(force = false)
+        setContent {
+            NoterialTheme {
+                NoterialNav(open, shared?.toString())
+                UpdateSheet()
+            }
+        }
     }
 }
 
@@ -86,12 +99,15 @@ private fun NoterialNav(open: String?, shared: String?) {
         CompositionLocalProvider(LocalSharedScope provides this) {
             NavHost(
                 nav,
-                startDestination = Library,
+                startDestination = if (AppGraph.prefs.getBoolean(ONBOARDED, false)) Library else Onboarding,
                 enterTransition = { fadeIn(motion.defaultEffectsSpec()) + scaleIn(motion.defaultSpatialSpec(), 0.94f) },
                 exitTransition = { fadeOut(motion.fastEffectsSpec()) },
                 popEnterTransition = { fadeIn(motion.defaultEffectsSpec()) },
                 popExitTransition = { fadeOut(motion.fastEffectsSpec()) + scaleOut(motion.defaultSpatialSpec(), 0.94f) },
             ) {
+                screen<Onboarding> {
+                    OnboardingScreen(onDone = { nav.navigate(Library) { popUpTo<Onboarding> { inclusive = true } } })
+                }
                 screen<Library> { e ->
                     LibraryScreen(
                         onOpen = { e.go(Editor(it)) },
@@ -107,10 +123,11 @@ private fun NoterialNav(open: String?, shared: String?) {
                 screen<Trash> { e -> TrashScreen(onBack = { e.back() }) }
                 screen<Settings> { e ->
                     // Au retour du sélecteur de fichier, l'écran n'est pas encore RESUMED : navigation directe.
-                    SettingsScreen(onBack = { e.back() }, onAbout = { e.go(About) }, onConnect = { e.go(BackupConnect(it)) }, onImport = { nav.navigate(ImportColorNote(it)) })
+                    SettingsScreen(onBack = { e.back() }, onAbout = { e.go(About) }, onPermissions = { e.go(Permissions) }, onConnect = { e.go(BackupConnect(it)) }, onImport = { nav.navigate(ImportColorNote(it)) })
                 }
                 screen<ImportColorNote> { e -> ColorNoteImportScreen(e.toRoute<ImportColorNote>().uri, onBack = { e.back() }) }
                 screen<About> { e -> AboutScreen(onBack = { e.back() }) }
+                screen<Permissions> { e -> PermissionsScreen(onBack = { e.back() }) }
                 screen<BackupConnect> { e -> GitHubConnectScreen(e.toRoute<BackupConnect>().start, onBack = { e.back() }) }
                 screen<VersionHistory> { e ->
                     val id = e.toRoute<VersionHistory>().id

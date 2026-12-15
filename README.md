@@ -45,7 +45,7 @@ Sur un nouveau téléphone, reconnecte-toi au même dépôt : tout revient.
 - Texte supprimé définitivement : sa ligne `sync` (sans clé étrangère) survit jusqu'au retrait de ses fichiers sur GitHub et dans la copie locale. Un mémo effacé du téléphone reste sur GitHub (pas de suppression de mémo isolée).
 - Changement de dépôt : « Envoyer maintenant » ou non, tout partira au prochain envoi automatique ; remplacer le jeton sur le même dépôt garde l'état d'envoi.
 - Historique : une version = l'état d'avant une écriture, au plus toutes les 5 min, plus une à chaque envoi ; 200 par texte. La restauration reprend titre et blocs (pas dossier, couleur, épingle) et s'annule dans l'éditeur ; la comparaison porte sur le texte brut (titre + blocs).
-- Droit d'écriture vérifié par `permissions.push` du dépôt (droit du compte) ; si le jeton n'a que la lecture, l'erreur arrive au premier envoi, avec un message clair.
+- Droit d'écriture du jeton vérifié à la connexion par la création d'un petit blob git (référencé par aucun commit, donc invisible) ; dépôt vide : le premier commit (README) sert de test.
 - Import ColorNote : chaque note devient un texte à un seul bloc Vrac (retours ligne normalisés en `\n`), titre, dates de création et de modification gardés. Couleurs : rouge, orange, jaune, vert → mêmes teintes, bleu → Bleu, violet → Violet ; noir, gris et blanc → aucune couleur.
 - Checklists ColorNote : les lignes sont gardées telles quelles, `[ ] ` devient `☐ ` et `[V] `/`[v] ` devient `☑ `.
 - Non importées : notes à la corbeille de ColorNote, notes supprimées, réglages et enregistrements internes. Les notes verrouillées sont importées en clair (leur clé est fixe dans ColorNote) ; une note verrouillée illisible est ignorée et comptée à part.
@@ -56,6 +56,10 @@ Sur un nouveau téléphone, reconnecte-toi au même dépôt : tout revient.
 - « Le beat » : cercle au chargement, cookie à l'arrêt, éclat en lecture ; la pulsation suit le volume rapporté au pic récent (une instru calme bat aussi), recalé sur le moment où le son est entendu.
 - Mémos : enregistrés depuis le menu du bloc, rangés du plus ancien au plus récent sous le bloc ; un bloc supprimé garde ses mémos sur le disque (annuler le rétablit avec eux), un bloc dupliqué ne les copie pas. Un texte vide qui a des mémos n'est pas jeté en quittant l'éditeur.
 - Prompteur : fond noir, texte blanc 40 sp quel que soit le thème ; vitesse en dp/s (10–150, 40 par défaut, mémorisée) ; il lance l'instru à l'ouverture et la coupe en sortant. Partager, Historique et l'instru passent dans le menu « plus » de la barre d'outils.
+- Accueil : montré une fois, y compris à qui met à jour depuis une version sans accueil ; « Continuer sans » / « Passer » sur chaque page, « Commencer » sur la dernière (ou « Terminé » de l'import ColorNote) le clôt.
+- Autorisation refusée deux fois : Android n'affiche plus le dialogue, le bouton ouvre alors la fiche de l'appli dans les réglages.
+- Mise à jour : vérifiée au lancement au plus toutes les 6 h après une réponse de GitHub (sans réseau, on réessaie au lancement suivant), comparaison X.Y.Z numérique (« v » et suffixe « -beta » ignorés) ; une release sans asset `.apk` est ignorée. L'APK est téléchargé avant de vérifier l'autorisation d'installer ; « Plus tard » masque la proposition jusqu'à la prochaine vérification.
+- Installation demandée « sans confirmation » (`USER_ACTION_NOT_REQUIRED`) : Android confirme quand même tant que Noterial n'a pas installé elle-même la version en place.
 
 ## Licences
 

@@ -12,6 +12,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.MoveToInbox
+import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeFlexibleTopAppBar
@@ -25,7 +26,7 @@ import io.karelisio.noterial.backup.BackupSettings
 import io.karelisio.noterial.backup.ConnectStep
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onAbout: () -> Unit, onConnect: (ConnectStep) -> Unit, onImport: (String) -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onAbout: () -> Unit, onPermissions: () -> Unit, onConnect: (ConnectStep) -> Unit, onImport: (String) -> Unit) {
     // .backup/.doc : extensions inconnues d'Android, d'où */*.
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let { uri -> onImport(uri.toString()) } }
     Scaffold(
@@ -44,6 +45,11 @@ fun SettingsScreen(onBack: () -> Unit, onAbout: () -> Unit, onConnect: (ConnectS
                 supportingContent = { Text("Fichier .backup ou .doc d'une sauvegarde ColorNote") },
                 leadingContent = { Icon(Icons.Outlined.MoveToInbox, null) },
             ) { Text("Importer depuis ColorNote") }
+            ListItem(
+                onClick = onPermissions,
+                supportingContent = { Text("Notifications, micro, mises à jour, batterie") },
+                leadingContent = { Icon(Icons.Outlined.VerifiedUser, null) },
+            ) { Text("Autorisations") }
             ListItem(
                 onClick = onAbout,
                 supportingContent = { Text("Version, crédits et licences") },

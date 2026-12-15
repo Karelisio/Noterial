@@ -269,6 +269,36 @@ object Backup {
         if (e.code == 404 || e.code == 409) null else throw e // 409 : dépôt vide
     }
 
+    /** Dépôt vide : la Git Data API a besoin d'un premier commit (README). Renvoie ce commit. */
+    private fun initEmpty(gh: GitHub, repo: String, branch: String): String {
+        val readme = "# Textes Noterial\n\nSauvegarde automatique de l'appli Noterial : un fichier Markdown par texte.\n"
+        gh.put("/repos/$repo/contents/README.md", JSONObject().put("message", "Initialisation de la sauvegarde Noterial")
+            .put("content", Base64.encodeToString(readme.toByteArray(), Base64.NO_WRAP)))
+        return headCommit(gh, repo, branch) ?: throw IOException("Dépôt pas encore prêt")
+    }
+
+    /**
+     * Vrai test d'écriture du jeton (`permissions.push` ne dit que les droits du compte) : un petit blob, invisible
+     * (aucun commit ne le référence). Dépôt vide (409) : le premier commit README sert de test.
+     */
+    fun checkWrite(gh: GitHub, repo: String, branch: String) {
+        try {
+            gh.post("/repos/$repo/git/blobs", JSONObject().put("content", "noterial").put("encoding", "utf-8"))
+        } catch (e: GitHubError) {
+            when (e.code) {
+                409 -> try {
+                    initEmpty(gh, repo, branch)
+                } catch (e: GitHubError) {
+                    throw if (e.code == 403 || e.code == 404) writeRefused(e.code) else e
+                }
+                403, 404 -> throw writeRefused(e.code)
+                else -> throw e
+            }
+        }
+    }
+
+    private fun writeRefused(code: Int) = GitHubError(code, "Ce jeton ne peut pas écrire dans ce dépôt : coche Contents › Read and write.")
+
     private fun treeOf(gh: GitHub, repo: String, commit: String) =
         (gh.get("/repos/$repo/git/commits/$commit") as JSONObject).getJSONObject("tree").getString("sha")
 
@@ -286,13 +316,7 @@ object Backup {
         val gh = GitHub(savedToken() ?: throw GitHubError(401, "Jeton illisible : reconnecte GitHub."))
         val started = System.currentTimeMillis()
         val branch = (gh.get("/repos/$repo") as JSONObject).getString("default_branch")
-        val head = headCommit(gh, repo, branch) ?: run {
-            // Dépôt vide : la Git Data API a besoin d'un premier commit.
-            val readme = "# Textes Noterial\n\nSauvegarde automatique de l'appli Noterial : un fichier Markdown par texte.\n"
-            gh.put("/repos/$repo/contents/README.md", JSONObject().put("message", "Initialisation de la sauvegarde Noterial")
-                .put("content", Base64.encodeToString(readme.toByteArray(), Base64.NO_WRAP)))
-            headCommit(gh, repo, branch) ?: throw IOException("Dépôt pas encore prêt")
-        }
+        val head = headCommit(gh, repo, branch) ?: initEmpty(gh, repo, branch)
         val baseTree = treeOf(gh, repo, head)
         val remote = tree(gh, repo, baseTree)
 

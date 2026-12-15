@@ -36,6 +36,7 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import io.karelisio.noterial.BuildConfig
+import io.karelisio.noterial.update.UpdateCheckItem
 
 @Composable
 fun AboutScreen(onBack: () -> Unit) {
@@ -61,6 +62,7 @@ fun AboutScreen(onBack: () -> Unit) {
                 Text("Noterial", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.headlineMedium)
                 Text("Version ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) { UpdateCheckItem() }
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Rimes et syllabes", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
