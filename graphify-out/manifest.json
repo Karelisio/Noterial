@@ -1,0 +1,62 @@
+{
+  ".github/workflows/android-release.yml": {
+    "mtime": 1797338541.515367,
+    "seen": 1797338875.4455283,
+    "ast_hash": "defa9e4c4bedf2685fc02f3e7c266797",
+    "semantic_hash": ""
+  },
+  "app/build.gradle.kts": {
+    "mtime": 1797338725.566728,
+    "seen": 1797338875.445538,
+    "ast_hash": "cbd53b3077feab774e9efdfc85631de9",
+    "semantic_hash": ""
+  },
+  "app/src/main/java/io/karelisio/noterial/MainActivity.kt": {
+    "mtime": 1797338479.138838,
+    "seen": 1797338875.4455423,
+    "ast_hash": "d49ad30a74692a41482a1c3b47a825d1",
+    "semantic_hash": ""
+  },
+  "app/src/main/java/io/karelisio/noterial/ui/theme/Theme.kt": {
+    "mtime": 1797338479.1353345,
+    "seen": 1797338875.4455447,
+    "ast_hash": "b3c79062be7061df112c0097ac59af6d",
+    "semantic_hash": ""
+  },
+  "app/src/main/java/io/karelisio/noterial/ui/theme/Type.kt": {
+    "mtime": 1797338479.1370232,
+    "seen": 1797338875.4455469,
+    "ast_hash": "5765d9cfe0548a1fe80028176e58b91b",
+    "semantic_hash": ""
+  },
+  "build.gradle.kts": {
+    "mtime": 1797338358.6039176,
+    "seen": 1797338875.4455485,
+    "ast_hash": "0b69aabcf43c248b7b2e0176cf248f51",
+    "semantic_hash": ""
+  },
+  "gradlew": {
+    "mtime": 1797338411.6253672,
+    "seen": 1797338875.445551,
+    "ast_hash": "a43be8432bac3ffd05b3769aa42fe996",
+    "semantic_hash": ""
+  },
+  "settings.gradle.kts": {
+    "mtime": 1797338358.6018908,
+    "seen": 1797338875.4455523,
+    "ast_hash": "bd01e23ea229a524d208a5a91cf90614",
+    "semantic_hash": ""
+  },
+  "CLAUDE.md": {
+    "mtime": 1797338863.6384513,
+    "seen": 1797338875.4455545,
+    "ast_hash": "731c24cc5c96982564699e5616096ad7",
+    "semantic_hash": ""
+  },
+  "README.md": {
+    "mtime": 1797338863.527578,
+    "seen": 1797338875.4455564,
+    "ast_hash": "8bc1077240efeeeef414526048043f1f",
+    "semantic_hash": ""
+  }
+}

@@ -7,7 +7,9 @@ val keystore = System.getenv("NOTERIAL_KEYSTORE")?.let(::file)?.takeIf { it.exis
 
 android {
     namespace = "io.karelisio.noterial"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         applicationId = "io.karelisio.noterial"

@@ -1,0 +1,4 @@
+.claude/
+build/
+.gradle/
+gradle/wrapper/

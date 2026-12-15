@@ -1,97 +1,31 @@
 # Noterial
 
-App de notes minimaliste offline-first (React 18 + TypeScript + Vite, Capacitor Android, Material 3).
+Carnet Android pour écrire des textes de rap en français : blocs (couplet, refrain…), rimes hors ligne, syllabes, instru en boucle, mémos vocaux, prompteur. Tout reste sur le téléphone ; la sauvegarde part, si tu veux, vers **ton propre** dépôt GitHub privé et/ou un dossier du téléphone.
 
-## Stack
+L'ancienne version web (React/Capacitor/Supabase) est archivée au tag `v0.1.3`.
 
-- **Stockage local** : `@capacitor-community/sqlite` (source de vérité), FTS5 pour la recherche
-- **Sync** : Supabase (auth email/mdp + Postgres, RLS par `user_id`), last-write-wins sur `updated_at`
-- **Config/thème** : `@capacitor/preferences`
-- **UI** : Material 3 / Material You (MUI)
-- **CI** : GitHub Actions → APK signé en release
+## Guide pour un ami
 
-## Arborescence
+1. **Installer** : ouvre la page [Releases](https://github.com/Karelisio/Noterial/releases/latest) sur ton téléphone, télécharge `noterial-X.Y.Z.apk`, ouvre-le et autorise l'installation depuis ton navigateur. Les mises à jour se proposent ensuite toutes seules dans l'appli.
+2. **Créer ton dépôt** (facultatif, pour la sauvegarde) : il te faut un compte GitHub gratuit. Dans l'appli, *Réglages › Sauvegarde › Connecter GitHub* ouvre la page de création d'un dépôt : garde-le **privé**.
+3. **Créer un jeton** : l'étape suivante ouvre la page des jetons « fine-grained ». Choisis *Only select repositories* → ton dépôt, puis *Permissions › Contents › Read and write*. Copie le jeton.
+4. **Se connecter** : colle le jeton dans l'appli et choisis ton dépôt dans la liste. L'appli vérifie qu'il est privé et accessible en écriture.
+5. **Importer ColorNote** : dans ColorNote, *Paramètres › Sauvegarde* crée un fichier `.backup` (ou `.doc`). Dans Noterial, *Réglages › Importer ColorNote* (ou *Partager › Noterial* depuis le gestionnaire de fichiers), puis entre ton mot de passe ColorNote si tu en as mis un. Relancer l'import ne crée pas de doublons.
 
-```
-Noterial/
-├── .github/workflows/
-│   └── android-release.yml       # build + signature APK à chaque tag vX.Y.Z
-├── supabase/migrations/
-│   └── 0001_notes.sql            # table notes + RLS
-├── src/
-│   ├── main.tsx
-│   ├── App.tsx                   # auth guard + routage racine
-│   ├── lib/
-│   │   ├── supabase.ts           # client Supabase
-│   │   └── types.ts              # type Note, SyncStatus
-│   ├── theme/
-│   │   └── ThemeProvider.tsx     # clair/sombre/auto, persisté via Preferences
-│   ├── db/
-│   │   └── sqlite.service.ts     # CRUD local, FTS5, dirty rows, upsert remote
-│   ├── sync/
-│   │   └── sync.service.ts       # push/pull, debounce, retry au retour réseau
-│   ├── hooks/
-│   │   ├── useNotes.ts
-│   │   └── useSync.ts
-│   ├── components/
-│   │   ├── NoteList.tsx          # liste + états vide/chargement/erreur
-│   │   ├── NoteEditor.tsx        # markdown, toggles gras/italique/titre/liste, preview live
-│   │   ├── SearchBar.tsx         # debounce 200ms
-│   │   ├── SyncBadge.tsx         # ✓ / ⏱ / ⚠
-│   │   ├── ThemeToggle.tsx
-│   │   ├── Trash.tsx             # corbeille : restaurer / supprimer définitivement
-│   │   ├── ImportExport.tsx      # export .md/.txt + partage, import multi-fichiers
-│   │   └── UpdateChecker.tsx     # check release GitHub au lancement
-│   └── pages/
-│       └── HomePage.tsx          # liste/détail responsive (mobile vs tablette)
-├── capacitor.config.ts
-├── vite.config.ts
-├── tsconfig.json
-├── package.json
-└── .env.example
-```
+Sur un nouveau téléphone, reconnecte-toi au même dépôt : tout revient.
 
-## Démarrage
+## Étapes manuelles (mainteneur)
 
-```bash
-npm install
-cp .env.example .env   # renseigner VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY
-npm run dev
+- Secrets du dépôt (déjà en place) : `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. Toujours le même keystore, sinon les mises à jour échouent.
+- Publier : changer `VERSION` et pousser sur `main`.
+- La base Supabase de l'ancienne appli n'est pas touchée (partagée avec une autre appli).
+- Build local : SDK Android (compileSdk 37.1), JDK 21, puis `./gradlew assembleRelease lint testDebugUnitTest`.
 
-# Android
-npx cap add android
-npx cap sync android
-npx cap open android
-```
+## Choix faits quand la demande laissait le choix
 
-## Configuration Supabase
+- Couleurs dynamiques toujours disponibles (minSdk 31) ; la palette de l'appli sert quand on coupe « Couleurs du fond d'écran ».
+- Typographie : polices système (Roboto Flex), graisses resserrées pour l'effet « expressive », pas de police embarquée.
 
-Le projet Supabase utilisé est **"mago"** (`xssochyjgxwwmvtweusv`), partagé avec
-l'app mago existante (quota de projets gratuits atteint sur l'organisation). La
-table `notes` de Noterial y est isolée par RLS (`supabase/migrations/0001_notes.sql`)
-et ne touche à aucune table de mago. Les secrets GitHub Actions
-(`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `ANDROID_KEYSTORE_BASE64`,
-`ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`) sont à
-configurer manuellement dans Settings → Secrets and variables → Actions.
+## Licences
 
-## Modèle de données
-
-Identique en local (SQLite) et distant (Supabase Postgres) :
-
-```
-notes: id (UUID client), user_id, title, content, created_at, updated_at, deleted_at, synced_at
-```
-
-## Sync
-
-Déclenchée au lancement, au retour en ligne (`Network.addListener`) et après chaque modification
-(debounce 800 ms). `push` envoie les lignes où `synced_at is null or updated_at > synced_at` ;
-`pull` récupère les lignes distantes plus récentes que le curseur stocké (`Preferences`). Le conflit
-se résout par `updated_at` le plus récent (last-write-wins), appliqué dans `upsertFromRemote`.
-
-## CI Android
-
-Le workflow `.github/workflows/android-release.yml` se déclenche sur un tag `v*` : build web,
-`cap sync android`, puis assemblage et signature de l'APK avec un keystore décodé depuis les
-secrets (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`,
-`ANDROID_KEY_PASSWORD`), et publication en release GitHub.
+Code : voir le dépôt. Skills `.claude/skills/ponytail*` : MIT © DietrichGebert.
