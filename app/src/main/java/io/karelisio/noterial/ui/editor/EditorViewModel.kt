@@ -14,12 +14,14 @@ import io.karelisio.noterial.AppGraph
 import io.karelisio.noterial.data.BlockEntity
 import io.karelisio.noterial.data.BlockType
 import io.karelisio.noterial.data.TextEntity
+import io.karelisio.noterial.markdown.MarkdownCodec
 import io.karelisio.noterial.rhyme.RhymeEngine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import java.util.UUID
 
 const val TITLE = "title"
+private const val VERSION_GAP_MS = 5 * 60_000L
 
 data class Doc(val text: TextEntity, val blocks: List<BlockEntity>) {
     val isEmpty get() = text.title.isBlank() && blocks.all { it.content.isBlank() }
@@ -31,6 +33,7 @@ class EditorViewModel(private val id: String) : ViewModel() {
     private val history = History<Doc>()
     private var saved: Doc? = null // dernier état écrit, protégé par AppGraph.writeLock
     private var discarded = false
+    private var versionCheckedAt = 0L
 
     var doc by mutableStateOf<Doc?>(null)
         private set
@@ -110,6 +113,15 @@ class EditorViewModel(private val id: String) : ViewModel() {
         if (from < 0 || to < 0) d else d.copy(blocks = d.blocks.toMutableList().apply { add(to, removeAt(from)) })
     }
 
+    /** Revient à une version de l'historique (titre et blocs) ; l'état actuel est d'abord gardé comme version. Annulable. */
+    fun restoreVersion(markdown: String) {
+        val d = doc ?: return
+        val (text, blocks) = MarkdownCodec.decode(markdown)
+        AppGraph.scope.launch { AppGraph.backup.addVersion(id, MarkdownCodec.encode(d.text, d.blocks), System.currentTimeMillis()) }
+        history.record(d, SystemClock.uptimeMillis(), true)
+        restore(d.copy(text = d.text.copy(title = text.title), blocks = blocks.map { it.copy(textId = id) }))
+    }
+
     fun undo() = restore(doc?.let(history::undo))
     fun redo() = restore(doc?.let(history::redo))
 
@@ -142,7 +154,14 @@ class EditorViewModel(private val id: String) : ViewModel() {
             AppGraph.writeLock.withLock {
                 val d = doc ?: return@withLock
                 if (discarded || d === saved) return@withLock
-                dao.save(d.text.copy(updatedAt = System.currentTimeMillis()), d.blocks)
+                val now = System.currentTimeMillis()
+                dao.save(d.text.copy(updatedAt = now), d.blocks)
+                // Historique : l'état d'avant cette écriture, au plus une version toutes les 5 min d'édition.
+                val before = saved
+                if (before != null && !before.isEmpty && now - versionCheckedAt >= VERSION_GAP_MS) {
+                    versionCheckedAt = now
+                    AppGraph.backup.addVersion(id, MarkdownCodec.encode(before.text, before.blocks), now, VERSION_GAP_MS)
+                }
                 saved = d
             }
         }

@@ -12,6 +12,14 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.lifecycle.viewmodel.compose.viewModel
+import io.karelisio.noterial.backup.Backup
+import io.karelisio.noterial.backup.ConnectStep
+import io.karelisio.noterial.backup.GitHubConnectScreen
+import io.karelisio.noterial.ui.editor.EditorViewModel
+import io.karelisio.noterial.ui.editor.HistoryScreen
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavBackStackEntry
@@ -36,19 +44,24 @@ import java.util.UUID
 @Serializable data object Trash
 @Serializable data object Settings
 @Serializable data object About
+@Serializable data class BackupConnect(val start: ConnectStep)
+@Serializable data class VersionHistory(val id: String)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        setContent { NoterialTheme { NoterialNav() } }
+        val open = intent.getStringExtra(Backup.EXTRA_OPEN)
+        setContent { NoterialTheme { NoterialNav(open) } }
     }
 }
 
 @Composable
-private fun NoterialNav() {
+private fun NoterialNav(open: String?) {
     val nav = rememberNavController()
+    // Notification de sauvegarde : ouvre Réglages › Sauvegarde.
+    LaunchedEffect(Unit) { if (open == Backup.OPEN_BACKUP) nav.navigate(Settings) }
     val motion = MaterialTheme.motionScheme
     // Ignore les doubles appuis pendant une transition (l'écran courant n'est plus RESUMED).
     fun NavBackStackEntry.go(route: Any) {
@@ -77,11 +90,18 @@ private fun NoterialNav() {
                 }
                 screen<Editor> { e ->
                     val route = e.toRoute<Editor>()
-                    EditorScreen(route.id, route.isNew, onBack = { e.back() })
+                    EditorScreen(route.id, route.isNew, onBack = { e.back() }, onHistory = { e.go(VersionHistory(route.id)) })
                 }
                 screen<Trash> { e -> TrashScreen(onBack = { e.back() }) }
-                screen<Settings> { e -> SettingsScreen(onBack = { e.back() }, onAbout = { e.go(About) }) }
+                screen<Settings> { e -> SettingsScreen(onBack = { e.back() }, onAbout = { e.go(About) }, onConnect = { e.go(BackupConnect(it)) }) }
                 screen<About> { e -> AboutScreen(onBack = { e.back() }) }
+                screen<BackupConnect> { e -> GitHubConnectScreen(e.toRoute<BackupConnect>().start, onBack = { e.back() }) }
+                screen<VersionHistory> { e ->
+                    val id = e.toRoute<VersionHistory>().id
+                    // Même ViewModel que l'éditeur dessous : la restauration y passe (et s'annule).
+                    val editor = remember(e) { nav.getBackStackEntry<Editor>() }
+                    HistoryScreen(id, viewModel(editor) { EditorViewModel(id) }, onBack = { e.back() })
+                }
             }
         }
     }

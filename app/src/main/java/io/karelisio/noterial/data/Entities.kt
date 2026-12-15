@@ -47,3 +47,29 @@ data class TextFts(val textId: String, val title: String, val body: String)
 
 /** Un texte et le contenu de ses blocs mis bout à bout (pour l'extrait des cartes). */
 data class LibraryItem(@Embedded val text: TextEntity, val body: String)
+
+/**
+ * État de sauvegarde d'un texte : chemin et sha du blob envoyés sur GitHub, puis écrits dans la copie locale.
+ * Pas de clé étrangère : la ligne survit à la suppression définitive du texte pour que son fichier soit retiré.
+ */
+@Entity(tableName = "sync")
+data class SyncEntity(
+    @PrimaryKey val textId: String,
+    val remotePath: String? = null,
+    val remoteSha: String? = null,
+    val copyPath: String? = null,
+    val copySha: String? = null,
+)
+
+/** Version d'un texte pour l'historique : Markdown complet. */
+@Entity(
+    tableName = "versions",
+    foreignKeys = [ForeignKey(TextEntity::class, ["id"], ["textId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("textId")],
+)
+data class VersionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val textId: String,
+    val markdown: String,
+    val createdAt: Long,
+)

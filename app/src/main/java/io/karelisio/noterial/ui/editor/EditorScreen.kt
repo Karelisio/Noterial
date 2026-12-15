@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Highlight
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.UnfoldLess
@@ -88,15 +89,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import androidx.core.content.edit
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.karelisio.noterial.AppGraph
+import io.karelisio.noterial.backup.Backup
 import io.karelisio.noterial.data.BlockEntity
 import io.karelisio.noterial.data.BlockType
 import io.karelisio.noterial.data.blockLabel
 import io.karelisio.noterial.markdown.MarkdownCodec
 import io.karelisio.noterial.rhyme.Analysis
 import io.karelisio.noterial.rhyme.RhymeEngine
-import io.karelisio.noterial.ui.SaveStatus
 import io.karelisio.noterial.ui.SaveStatusChip
 import io.karelisio.noterial.ui.sharedContainer
 import io.karelisio.noterial.ui.theme.cardColor
@@ -115,7 +117,7 @@ private val LyricsLineHeight = 32.sp
 private const val PREF_RHYMES = "surligner_rimes"
 
 @Composable
-fun EditorScreen(id: String, isNew: Boolean, onBack: () -> Unit) {
+fun EditorScreen(id: String, isNew: Boolean, onBack: () -> Unit, onHistory: () -> Unit) {
     val vm = viewModel { EditorViewModel(id) }
     val doc = vm.doc
     val context = LocalContext.current
@@ -160,6 +162,7 @@ fun EditorScreen(id: String, isNew: Boolean, onBack: () -> Unit) {
         if (i >= 0) list.animateScrollToItem(i + 1)
     }
 
+    val backup by Backup.state.collectAsStateWithLifecycle()
     val color = doc?.text?.color ?: 0
     val background = if (color == 0) MaterialTheme.colorScheme.surface else cardColor(color)
     Scaffold(
@@ -170,7 +173,7 @@ fun EditorScreen(id: String, isNew: Boolean, onBack: () -> Unit) {
             TopAppBar(
                 title = {},
                 navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Retour") } },
-                actions = { SaveStatusChip(SaveStatus.SAVED) },
+                actions = { SaveStatusChip(backup.status) },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = background),
             )
         },
@@ -234,6 +237,7 @@ fun EditorScreen(id: String, isNew: Boolean, onBack: () -> Unit) {
                             colors = IconButtonDefaults.iconToggleButtonVibrantColors(),
                         ) { Icon(Icons.Rounded.Highlight, "Surligner les rimes") }
                         IconButton({ vm.doc?.let { shareTxt(context, it) } }) { Icon(Icons.Rounded.Share, "Partager en .txt") }
+                        IconButton(onHistory) { Icon(Icons.Rounded.History, "Historique des versions") }
                     }
                 }
             }

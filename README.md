@@ -39,6 +39,13 @@ Sur un nouveau téléphone, reconnecte-toi au même dépôt : tout revient.
 - Propositions : le mot, ses homophones (formes fléchies : « bétons », « pareille ») et ses composés (« tiers-monde ») sont exclus ; les assonances viennent des mots finissant par la même voyelle, seule ou suivie d'une consonne.
 - Surlignage : une sonorité est colorée dès que deux mots différents la portent, dans tout le texte (tous blocs) ; les mots outils (≤ 2 lettres ou liste courte) ne comptent qu'en fin de vers ; toutes les occurrences d'un mot coloré le sont.
 - Toucher un mot ouvre le bandeau de rimes (fermé dès qu'on tape) ; la rime choisie s'insère après le mot touché, jamais au milieu, espaces ajoutées au besoin.
+- Sauvegarde : un changement est « en attente » dès qu'une écriture touche les textes (observateur Room), envoyé 30 s après la dernière ou au passage en arrière-plan ; le sha git du Markdown, calculé sur le téléphone, dit si un fichier a changé.
+- Chemins : le dossier garde son nom lisible (seuls `\ / : * ? " < > |` deviennent `_`), le titre devient un slug sans accents (60 caractères, « sans-titre » si vide).
+- Conflit : la version GitHub devient un nouveau texte « Titre (version GitHub du <date de sa dernière modification>) » ; ses mémos restent rattachés au texte d'origine.
+- Texte supprimé définitivement : sa ligne `sync` (sans clé étrangère) survit jusqu'au retrait de ses fichiers sur GitHub et dans la copie locale. Un mémo effacé du téléphone reste sur GitHub (pas de suppression de mémo isolée).
+- Changement de dépôt : « Envoyer maintenant » ou non, tout partira au prochain envoi automatique ; remplacer le jeton sur le même dépôt garde l'état d'envoi.
+- Historique : une version = l'état d'avant une écriture, au plus toutes les 5 min, plus une à chaque envoi ; 200 par texte. La restauration reprend titre et blocs (pas dossier, couleur, épingle) et s'annule dans l'éditeur ; la comparaison porte sur le texte brut (titre + blocs).
+- Droit d'écriture vérifié par `permissions.push` du dépôt (droit du compte) ; si le jeton n'a que la lecture, l'erreur arrive au premier envoi, avec un message clair.
 
 ## Licences
 

@@ -71,6 +71,9 @@ dependencies {
     implementation(libs.room.ktx)
     ksp(libs.room.compiler)
     implementation(libs.reorderable)
+    implementation(libs.androidx.lifecycle.process)
+    implementation(libs.work.runtime)
+    implementation(libs.documentfile)
     debugImplementation(libs.compose.ui.tooling)
     testImplementation(libs.junit)
 }

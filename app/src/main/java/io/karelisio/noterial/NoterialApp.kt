@@ -4,6 +4,8 @@ import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.room.Room
+import io.karelisio.noterial.backup.Backup
+import io.karelisio.noterial.data.BackupDao
 import io.karelisio.noterial.data.NoterialDb
 import io.karelisio.noterial.data.TextDao
 import io.karelisio.noterial.rhyme.Lexique
@@ -28,6 +30,8 @@ object AppGraph {
         private set
     lateinit var lexique: Lexique
         private set
+    lateinit var backup: BackupDao
+        private set
 
     /** Survit aux écrans : une écriture lancée en quittant l'éditeur va jusqu'au bout. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -36,9 +40,12 @@ object AppGraph {
     val writeLock = Mutex()
 
     fun init(context: Context) {
-        dao = Room.databaseBuilder(context, NoterialDb::class.java, "noterial.db").build().texts()
+        val db = Room.databaseBuilder(context, NoterialDb::class.java, "noterial.db").build()
+        dao = db.texts()
+        backup = db.backup()
         prefs = context.getSharedPreferences("noterial", Context.MODE_PRIVATE)
         lexique = Lexique(context)
+        Backup.init(context, db)
         scope.launch { dao.purge(System.currentTimeMillis() - 30L * 24 * 3600 * 1000) }
     }
 }
