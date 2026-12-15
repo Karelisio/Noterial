@@ -12,6 +12,9 @@ L'ancienne version web (React/Capacitor/Supabase) est archivée au tag `v0.1.3`.
 4. **Se connecter** : colle le jeton dans l'appli et choisis ton dépôt dans la liste. L'appli vérifie qu'il est privé et accessible en écriture.
 5. **Importer ColorNote** : dans ColorNote, *Paramètres › Sauvegarde* crée un fichier `.backup` (ou `.doc`). Dans Noterial, *Réglages › Importer depuis ColorNote* (ou *Partager › Noterial* depuis le gestionnaire de fichiers), puis entre ton mot de passe ColorNote si tu en as mis un. Relancer l'import ne crée pas de doublons.
 
+6. **Widget** : appui long sur l'écran d'accueil › *Widgets* › Noterial : « Idée » ouvre une saisie rapide rangée dans *Vrac*.
+7. **Honor, Huawei, Xiaomi** : au premier lancement, accepte « Ignorer l'optimisation de la batterie », sinon le téléphone peut bloquer la sauvegarde en arrière-plan (*Réglages › Autorisations* pour y revenir).
+
 Sur un nouveau téléphone, reconnecte-toi au même dépôt : tout revient.
 
 ## Étapes manuelles (mainteneur)
@@ -26,7 +29,7 @@ Sur un nouveau téléphone, reconnecte-toi au même dépôt : tout revient.
 - Couleurs dynamiques toujours disponibles (minSdk 31) ; la palette de l'appli sert quand on coupe « Couleurs du fond d'écran ».
 - Typographie : polices système (Roboto Flex), graisses resserrées pour l'effet « expressive », pas de police embarquée.
 - Markdown : `title` et `folder` toujours entre guillemets (échappement `\\`, `\"`, `\n`) ; une ligne de contenu qui commence par `##` ou `\` est préfixée par `\`. Un titre de bloc sans commentaire `<!-- id -->` est accepté (nouvel id).
-- Épingler, colorer, déplacer, mettre à la corbeille ou restaurer met à jour `updatedAt` (la sauvegarde du jalon 3 le verra) : le texte remonte en tri « Modifiés récemment ».
+- Épingler, colorer, déplacer, mettre à la corbeille ou restaurer met à jour `updatedAt` (la sauvegarde le voit comme une modification) : le texte remonte en tri « Modifiés récemment ».
 - Un nouveau texte n'est écrit en base qu'à la première frappe ; un texte quitté vide est supprimé définitivement (pas de passage par la corbeille).
 - Dossiers : un dossier existe tant qu'il contient un texte ; « créer un dossier » = y déplacer le texte.
 - Recherche : chaque mot devient un préfixe (`mot*`), tous les mots requis, accents ignorés ; résultats dans la recherche plein écran M3. Le corps indexé sert aussi d'extrait pour les cartes.
