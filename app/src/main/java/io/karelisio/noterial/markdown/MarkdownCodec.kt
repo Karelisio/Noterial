@@ -1,0 +1,96 @@
+package io.karelisio.noterial.markdown
+
+import io.karelisio.noterial.data.BlockEntity
+import io.karelisio.noterial.data.BlockType
+import io.karelisio.noterial.data.TextEntity
+import io.karelisio.noterial.data.blockLabel
+import java.time.Instant
+import java.util.UUID
+
+/**
+ * Texte ⇄ Markdown : front matter puis un titre `## Libellé <!-- id -->` par bloc.
+ * Une ligne de contenu qui commence par `##` ou `\` est préfixée par `\` pour ne pas être lue comme un titre.
+ */
+object MarkdownCodec {
+    private val heading = Regex("""^## (.+?)(?: <!-- (\S+)( collapsed)? -->)?$""")
+
+    fun encode(text: TextEntity, blocks: List<BlockEntity>): String = buildString {
+        append("---\n")
+        append("id: ${text.id}\n")
+        append("title: ${quote(text.title)}\n")
+        append("folder: ${quote(text.folder)}\n")
+        append("color: ${text.color}\n")
+        append("pinned: ${text.pinned}\n")
+        append("created: ${Instant.ofEpochMilli(text.createdAt)}\n")
+        append("updated: ${Instant.ofEpochMilli(text.updatedAt)}\n")
+        append("---\n\n")
+        append(blocks.sortedBy { it.position }.joinToString("\n\n") { b ->
+            val flag = if (b.collapsed) " collapsed" else ""
+            "## ${blockLabel(b.type)} <!-- ${b.id}$flag -->\n" +
+                b.content.lines().joinToString("\n") { if (it.startsWith("##") || it.startsWith("\\")) "\\$it" else it }
+        })
+        append("\n")
+    }
+
+    fun decode(md: String): Pair<TextEntity, List<BlockEntity>> {
+        val lines = md.replace("\r\n", "\n").split("\n")
+        require(lines.firstOrNull() == "---") { "Front matter manquant" }
+        val end = lines.drop(1).indexOf("---") + 1
+        require(end > 0) { "Front matter non fermé" }
+        val meta = lines.subList(1, end).associate { it.substringBefore(":").trim() to unquote(it.substringAfter(":").trim()) }
+        val now = System.currentTimeMillis()
+        val id = meta["id"]?.takeIf { it.isNotEmpty() } ?: UUID.randomUUID().toString()
+        val text = TextEntity(
+            id = id,
+            title = meta["title"].orEmpty(),
+            folder = meta["folder"].orEmpty(),
+            color = meta["color"]?.toIntOrNull()?.coerceIn(0, 8) ?: 0,
+            pinned = meta["pinned"] == "true",
+            createdAt = meta["created"]?.let { Instant.parse(it).toEpochMilli() } ?: now,
+            updatedAt = meta["updated"]?.let { Instant.parse(it).toEpochMilli() } ?: now,
+        )
+
+        var body = lines.drop(end + 1)
+        if (body.lastOrNull() == "") body = body.dropLast(1) // saut de ligne final
+        val starts = body.indices.filter { heading.matches(body[it]) }
+        val blocks = starts.mapIndexed { n, start ->
+            val m = heading.find(body[start])!!.groupValues
+            val last = n == starts.lastIndex
+            var content = body.subList(start + 1, if (last) body.size else starts[n + 1])
+            if (!last) content = content.dropLast(1) // ligne vide qui sépare deux blocs
+            BlockEntity(
+                id = m[2].ifEmpty { UUID.randomUUID().toString() },
+                textId = id,
+                type = BlockType.entries.firstOrNull { it.label.equals(m[1].trim(), ignoreCase = true) }?.name ?: BlockType.VRAC.name,
+                position = n,
+                content = content.joinToString("\n") { if (it.startsWith("\\")) it.drop(1) else it },
+                collapsed = m[3].isNotEmpty(),
+            )
+        }
+        return text to blocks
+    }
+
+    /** Export .txt : titre, puis chaque bloc sous son libellé entre crochets. */
+    fun toPlainText(text: TextEntity, blocks: List<BlockEntity>): String = buildString {
+        if (text.title.isNotBlank()) append(text.title.trim()).append("\n\n")
+        append(blocks.sortedBy { it.position }.joinToString("\n\n") { "[${blockLabel(it.type)}]\n${it.content.trimEnd()}" })
+        append("\n")
+    }
+
+    private fun quote(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r") + "\""
+
+    private fun unquote(s: String): String {
+        if (s.length < 2 || !s.startsWith("\"") || !s.endsWith("\"")) return s
+        val out = StringBuilder()
+        var i = 1
+        while (i < s.length - 1) {
+            val c = s[i]
+            if (c == '\\' && i + 1 < s.length - 1) {
+                i++
+                out.append(when (val e = s[i]) { 'n' -> '\n'; 'r' -> '\r'; 't' -> '\t'; else -> e })
+            } else out.append(c)
+            i++
+        }
+        return out.toString()
+    }
+}

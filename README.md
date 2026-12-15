@@ -25,6 +25,15 @@ Sur un nouveau téléphone, reconnecte-toi au même dépôt : tout revient.
 
 - Couleurs dynamiques toujours disponibles (minSdk 31) ; la palette de l'appli sert quand on coupe « Couleurs du fond d'écran ».
 - Typographie : polices système (Roboto Flex), graisses resserrées pour l'effet « expressive », pas de police embarquée.
+- Markdown : `title` et `folder` toujours entre guillemets (échappement `\\`, `\"`, `\n`) ; une ligne de contenu qui commence par `##` ou `\` est préfixée par `\`. Un titre de bloc sans commentaire `<!-- id -->` est accepté (nouvel id).
+- Épingler, colorer, déplacer, mettre à la corbeille ou restaurer met à jour `updatedAt` (la sauvegarde du jalon 3 le verra) : le texte remonte en tri « Modifiés récemment ».
+- Un nouveau texte n'est écrit en base qu'à la première frappe ; un texte quitté vide est supprimé définitivement (pas de passage par la corbeille).
+- Dossiers : un dossier existe tant qu'il contient un texte ; « créer un dossier » = y déplacer le texte.
+- Recherche : chaque mot devient un préfixe (`mot*`), tous les mots requis, accents ignorés ; résultats dans la recherche plein écran M3. Le corps indexé sert aussi d'extrait pour les cartes.
+- Couleurs de carte : 8 teintes fixes tournées d'au plus 15° vers la couleur principale (comme `harmonize`), ton clair en thème clair, sombre en thème sombre.
+- Bloc ajouté : Refrain après un Couplet, sinon Couplet. Annuler/rétablir place le curseur en fin de champ.
+- Outils de l'éditeur masqués pendant la frappe, de retour après 1,5 s de pause ou au défilement.
+- Partage : vrai fichier `.txt` (FileProvider, cache `partage/`) envoyé par `ACTION_SEND`.
 
 ## Licences
 

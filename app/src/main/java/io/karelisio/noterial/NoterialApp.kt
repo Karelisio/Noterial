@@ -1,0 +1,40 @@
+package io.karelisio.noterial
+
+import android.app.Application
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.room.Room
+import io.karelisio.noterial.data.NoterialDb
+import io.karelisio.noterial.data.TextDao
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+
+class NoterialApp : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        AppGraph.init(this)
+    }
+}
+
+/** Dépendances de l'appli, sans framework d'injection. */
+object AppGraph {
+    lateinit var dao: TextDao
+        private set
+    lateinit var prefs: SharedPreferences
+        private set
+
+    /** Survit aux écrans : une écriture lancée en quittant l'éditeur va jusqu'au bout. */
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** Sérialise lectures et écritures de l'éditeur (une réouverture rapide lit la dernière frappe). */
+    val writeLock = Mutex()
+
+    fun init(context: Context) {
+        dao = Room.databaseBuilder(context, NoterialDb::class.java, "noterial.db").build().texts()
+        prefs = context.getSharedPreferences("noterial", Context.MODE_PRIVATE)
+        scope.launch { dao.purge(System.currentTimeMillis() - 30L * 24 * 3600 * 1000) }
+    }
+}

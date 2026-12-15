@@ -1,0 +1,49 @@
+package io.karelisio.noterial.data
+
+import androidx.room.Embedded
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Fts4
+import androidx.room.FtsOptions
+import androidx.room.Index
+import androidx.room.PrimaryKey
+
+@Entity(tableName = "texts")
+data class TextEntity(
+    @PrimaryKey val id: String,
+    val title: String = "",
+    val folder: String = "", // "" = sans dossier
+    val color: Int = 0, // 0 = aucune, 1..8 = index de la palette
+    val pinned: Boolean = false,
+    val createdAt: Long,
+    val updatedAt: Long,
+    val deletedAt: Long? = null,
+    val instruUri: String? = null,
+    val colorNoteKey: String? = null,
+)
+
+@Entity(
+    tableName = "blocks",
+    foreignKeys = [ForeignKey(TextEntity::class, ["id"], ["textId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("textId")],
+)
+data class BlockEntity(
+    @PrimaryKey val id: String,
+    val textId: String,
+    val type: String, // nom d'un BlockType
+    val position: Int,
+    val content: String = "",
+    val collapsed: Boolean = false,
+)
+
+enum class BlockType(val label: String) { INTRO("Intro"), COUPLET("Couplet"), REFRAIN("Refrain"), PONT("Pont"), OUTRO("Outro"), VRAC("Vrac") }
+
+fun blockLabel(type: String) = BlockType.entries.firstOrNull { it.name == type }?.label ?: type
+
+/** Index plein texte : une ligne par texte, réécrite à chaque enregistrement. */
+@Fts4(tokenizer = FtsOptions.TOKENIZER_UNICODE61, tokenizerArgs = ["remove_diacritics=2"], notIndexed = ["textId"])
+@Entity(tableName = "text_fts")
+data class TextFts(val textId: String, val title: String, val body: String)
+
+/** Un texte et le contenu de ses blocs mis bout à bout (pour l'extrait des cartes). */
+data class LibraryItem(@Embedded val text: TextEntity, val body: String)

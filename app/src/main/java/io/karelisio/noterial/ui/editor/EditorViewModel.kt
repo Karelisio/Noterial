@@ -1,0 +1,155 @@
+package io.karelisio.noterial.ui.editor
+
+import android.os.SystemClock
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import io.karelisio.noterial.AppGraph
+import io.karelisio.noterial.data.BlockEntity
+import io.karelisio.noterial.data.BlockType
+import io.karelisio.noterial.data.TextEntity
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
+import java.util.UUID
+
+const val TITLE = "title"
+
+data class Doc(val text: TextEntity, val blocks: List<BlockEntity>) {
+    val isEmpty get() = text.title.isBlank() && blocks.all { it.content.isBlank() }
+}
+
+/** Charge (ou crée) le texte [id] ; chaque modification est écrite tout de suite dans Room. */
+class EditorViewModel(private val id: String) : ViewModel() {
+    private val dao = AppGraph.dao
+    private val history = History<Doc>()
+    private var saved: Doc? = null // dernier état écrit, protégé par AppGraph.writeLock
+    private var discarded = false
+
+    var doc by mutableStateOf<Doc?>(null)
+        private set
+    var canUndo by mutableStateOf(false)
+        private set
+    var canRedo by mutableStateOf(false)
+        private set
+
+    // Champs de saisie : alimentent [doc] à chaque frappe, et sont réalignés après annuler/rétablir.
+    val title = TextFieldState()
+    private val fields = HashMap<String, TextFieldState>()
+    fun field(block: BlockEntity) = fields.getOrPut(block.id) { TextFieldState(block.content) }
+
+    /** Champ à focaliser une fois affiché : [TITLE] pour un nouveau texte, sinon id du bloc tout juste ajouté. */
+    var focusBlock by mutableStateOf<String?>(null)
+
+    init {
+        viewModelScope.launch {
+            val loaded = AppGraph.writeLock.withLock { dao.text(id)?.let { Doc(it, dao.blocks(id)) } }
+            val now = System.currentTimeMillis()
+            doc = loaded ?: Doc(TextEntity(id = id, createdAt = now, updatedAt = now), listOf(newBlock(BlockType.COUPLET)))
+            saved = doc
+            title.setTextAndPlaceCursorAtEnd(doc!!.text.title)
+            if (loaded == null) focusBlock = TITLE
+        }
+    }
+
+    fun setTitle(title: String) {
+        if (doc?.text?.title != title) typed { it.copy(text = it.text.copy(title = title)) }
+    }
+
+    fun setContent(blockId: String, content: String) {
+        if (doc?.blocks?.find { it.id == blockId }?.content != content) typed { it.mapBlock(blockId) { copy(content = content) } }
+    }
+    fun setType(blockId: String, type: BlockType) = structural { it.mapBlock(blockId) { copy(type = type.name) } }
+    fun toggleCollapsed(blockId: String) = update { it.mapBlock(blockId) { copy(collapsed = !collapsed) } }
+    fun delete(blockId: String) = structural { it.copy(blocks = it.blocks.filterNot { b -> b.id == blockId }) }
+
+    fun duplicate(blockId: String) = structural { d ->
+        val i = d.blocks.indexOfFirst { it.id == blockId }
+        if (i < 0) d else d.copy(blocks = d.blocks.toMutableList().apply { add(i + 1, this[i].copy(id = UUID.randomUUID().toString())) })
+    }
+
+    /** Ajoute un bloc après [afterId] (à la fin si null) : un refrain suit un couplet, sinon un couplet. */
+    fun addAfter(afterId: String?) {
+        val d = doc ?: return
+        val i = d.blocks.indexOfFirst { it.id == afterId }.takeIf { it >= 0 } ?: d.blocks.lastIndex
+        val prev = d.blocks.getOrNull(i)
+        val block = newBlock(if (prev?.type == BlockType.COUPLET.name) BlockType.REFRAIN else BlockType.COUPLET)
+        structural { it.copy(blocks = it.blocks.toMutableList().apply { add(i + 1, block) }) }
+        focusBlock = block.id
+    }
+
+    /** Un glisser complet = un seul instantané. */
+    fun beginDrag() {
+        doc?.let { history.record(it, SystemClock.uptimeMillis(), true) }
+    }
+
+    fun move(fromId: Any, toId: Any) = update { d ->
+        val from = d.blocks.indexOfFirst { it.id == fromId }
+        val to = d.blocks.indexOfFirst { it.id == toId }
+        if (from < 0 || to < 0) d else d.copy(blocks = d.blocks.toMutableList().apply { add(to, removeAt(from)) })
+    }
+
+    fun undo() = restore(doc?.let(history::undo))
+    fun redo() = restore(doc?.let(history::redo))
+
+    private fun restore(d: Doc?) {
+        d ?: return
+        update { d }
+        if (title.text.toString() != d.text.title) title.setTextAndPlaceCursorAtEnd(d.text.title)
+        d.blocks.forEach { b -> fields[b.id]?.takeIf { it.text.toString() != b.content }?.setTextAndPlaceCursorAtEnd(b.content) }
+    }
+
+    private fun typed(f: (Doc) -> Doc) = record(false, f)
+    private fun structural(f: (Doc) -> Doc) = record(true, f)
+
+    private fun record(structural: Boolean, f: (Doc) -> Doc) {
+        val d = doc ?: return
+        history.record(d, SystemClock.uptimeMillis(), structural)
+        update(f)
+    }
+
+    private fun update(f: (Doc) -> Doc) {
+        doc = doc?.let(f)
+        canUndo = history.canUndo
+        canRedo = history.canRedo
+        persist()
+    }
+
+    // Pas de debounce : chaque écriture enregistre l'état le plus récent, les doublons sont sautés.
+    private fun persist() {
+        AppGraph.scope.launch {
+            AppGraph.writeLock.withLock {
+                val d = doc ?: return@withLock
+                if (discarded || d === saved) return@withLock
+                dao.save(d.text.copy(updatedAt = System.currentTimeMillis()), d.blocks)
+                saved = d
+            }
+        }
+    }
+
+    // Texte quitté vide : on le supprime (rien à mettre à la corbeille).
+    override fun onCleared() {
+        AppGraph.scope.launch {
+            AppGraph.writeLock.withLock {
+                if (doc?.isEmpty == true) {
+                    discarded = true
+                    dao.hardDelete(id)
+                }
+            }
+        }
+    }
+
+    /** Entrée dans le titre : on passe au premier bloc. */
+    fun focusFirstBlock() {
+        val first = doc?.blocks?.firstOrNull()
+        if (first == null) addAfter(null) else focusBlock = first.id
+    }
+
+    private fun newBlock(type: BlockType) = BlockEntity(UUID.randomUUID().toString(), id, type.name, 0)
+
+    private fun Doc.mapBlock(blockId: String, f: BlockEntity.() -> BlockEntity) =
+        copy(blocks = blocks.map { if (it.id == blockId) it.f() else it })
+}

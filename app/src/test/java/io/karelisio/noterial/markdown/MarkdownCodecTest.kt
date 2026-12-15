@@ -1,0 +1,69 @@
+package io.karelisio.noterial.markdown
+
+import io.karelisio.noterial.data.BlockEntity
+import io.karelisio.noterial.data.TextEntity
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class MarkdownCodecTest {
+    private val text = TextEntity(
+        id = "t-1", title = "Minuit : \"le retour\"\nsuite \\ fin", folder = "Vrac", color = 3, pinned = true,
+        createdAt = 1_700_000_000_123, updatedAt = 1_700_000_500_456,
+    )
+    private val blocks = listOf(
+        BlockEntity("b-1", "t-1", "COUPLET", 0, "Le bitume chante sous mes semelles\nJe compte les néons comme des étincelles"),
+        BlockEntity("b-2", "t-1", "REFRAIN", 1, "", collapsed = true),
+        BlockEntity("b-3", "t-1", "PONT", 2, "## pas un titre <!-- x -->\n\\ antislash\n---\n\nligne après un vide\n"),
+        BlockEntity("b-4", "t-1", "OUTRO", 3, ""),
+    )
+
+    @Test
+    fun roundTrip() {
+        val (t, b) = MarkdownCodec.decode(MarkdownCodec.encode(text, blocks))
+        assertEquals(text, t)
+        assertEquals(blocks, b)
+    }
+
+    @Test
+    fun exactFormat() {
+        val md = MarkdownCodec.encode(text.copy(title = "Nuit", folder = ""), blocks.take(2))
+        assertEquals(
+            """
+            ---
+            id: t-1
+            title: "Nuit"
+            folder: ""
+            color: 3
+            pinned: true
+            created: 2023-11-14T22:13:20.123Z
+            updated: 2023-11-14T22:21:40.456Z
+            ---
+
+            ## Couplet <!-- b-1 -->
+            Le bitume chante sous mes semelles
+            Je compte les néons comme des étincelles
+
+            ## Refrain <!-- b-2 collapsed -->
+
+
+            """.trimIndent(),
+            md,
+        )
+    }
+
+    @Test
+    fun handWrittenAndCrlf() {
+        val (t, b) = MarkdownCodec.decode("---\r\ntitle: Brouillon\r\n---\r\n\r\n## refrain\r\nla la\r\n")
+        assertEquals("Brouillon", t.title)
+        assertEquals("REFRAIN", b.single().type)
+        assertEquals("la la", b.single().content)
+    }
+
+    @Test
+    fun plainText() {
+        assertEquals(
+            "Nuit\n\n[Couplet]\nLe bitume chante sous mes semelles\nJe compte les néons comme des étincelles\n\n[Refrain]\n\n",
+            MarkdownCodec.toPlainText(text.copy(title = "Nuit"), blocks.take(2)),
+        )
+    }
+}
