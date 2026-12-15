@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bulle de texte dont les lignes dessinent une onde sonore. Sert aussi d'icône monochrome. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M40,26 H68 A14,14 0 0 1 82,40 V58 A14,14 0 0 1 68,72 H50 L36,82 L40,72 A14,14 0 0 1 26,58 V40 A14,14 0 0 1 40,26 Z"
+        android:strokeWidth="4"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M48,38 H60 M40,44 H68 M45,50 H63 M38,56 H70 M49,62 H59"
+        android:strokeWidth="3.5"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round" />
+</vector>

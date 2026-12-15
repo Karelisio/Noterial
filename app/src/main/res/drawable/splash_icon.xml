@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Splash : la bulle se trace puis les lignes de l'onde apparaissent l'une après l'autre. -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt">
+    <aapt:attr name="android:drawable">
+        <vector
+            android:width="108dp"
+            android:height="108dp"
+            android:viewportWidth="108"
+            android:viewportHeight="108">
+            <path
+                android:name="bubble"
+                android:pathData="M40,26 H68 A14,14 0 0 1 82,40 V58 A14,14 0 0 1 68,72 H50 L36,82 L40,72 A14,14 0 0 1 26,58 V40 A14,14 0 0 1 40,26 Z"
+                android:strokeWidth="4"
+                android:strokeColor="@color/brand"
+                android:strokeLineJoin="round"
+                android:trimPathEnd="0" />
+            <path android:name="l1" android:pathData="M48,38 H60" android:strokeWidth="3.5" android:strokeColor="@color/brand" android:strokeLineCap="round" android:trimPathEnd="0" />
+            <path android:name="l2" android:pathData="M40,44 H68" android:strokeWidth="3.5" android:strokeColor="@color/brand" android:strokeLineCap="round" android:trimPathEnd="0" />
+            <path android:name="l3" android:pathData="M45,50 H63" android:strokeWidth="3.5" android:strokeColor="@color/brand" android:strokeLineCap="round" android:trimPathEnd="0" />
+            <path android:name="l4" android:pathData="M38,56 H70" android:strokeWidth="3.5" android:strokeColor="@color/brand" android:strokeLineCap="round" android:trimPathEnd="0" />
+            <path android:name="l5" android:pathData="M49,62 H59" android:strokeWidth="3.5" android:strokeColor="@color/brand" android:strokeLineCap="round" android:trimPathEnd="0" />
+        </vector>
+    </aapt:attr>
+    <target android:name="bubble">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="trimPathEnd" android:duration="380" android:valueFrom="0" android:valueTo="1" android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+    <target android:name="l1"><aapt:attr name="android:animation"><objectAnimator android:propertyName="trimPathEnd" android:startOffset="300" android:duration="160" android:valueFrom="0" android:valueTo="1" /></aapt:attr></target>
+    <target android:name="l2"><aapt:attr name="android:animation"><objectAnimator android:propertyName="trimPathEnd" android:startOffset="360" android:duration="160" android:valueFrom="0" android:valueTo="1" /></aapt:attr></target>
+    <target android:name="l3"><aapt:attr name="android:animation"><objectAnimator android:propertyName="trimPathEnd" android:startOffset="420" android:duration="160" android:valueFrom="0" android:valueTo="1" /></aapt:attr></target>
+    <target android:name="l4"><aapt:attr name="android:animation"><objectAnimator android:propertyName="trimPathEnd" android:startOffset="480" android:duration="160" android:valueFrom="0" android:valueTo="1" /></aapt:attr></target>
+    <target android:name="l5"><aapt:attr name="android:animation"><objectAnimator android:propertyName="trimPathEnd" android:startOffset="540" android:duration="160" android:valueFrom="0" android:valueTo="1" /></aapt:attr></target>
+</animated-vector>

@@ -1,11 +1,17 @@
-node_modules/
-dist/
-android/app/build/
-android/build/
-android/.gradle/
-android/app/release.keystore
-.env
-.env.local
-*.local
+# Gradle / Android
+.gradle/
+build/
+local.properties
+*.keystore
+*.jks
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+# IDE
+.idea/
+*.iml
 .DS_Store
-*.tsbuildinfo
+# graphify cache (le rapport et le graphe sont commités)
+graphify-out/cache/
