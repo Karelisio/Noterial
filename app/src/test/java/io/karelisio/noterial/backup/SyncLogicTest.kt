@@ -86,6 +86,12 @@ class SyncLogicTest {
     }
 
     @Test
+    fun sentButUnrecordedIsNotAConflict() {
+        // Appli tuée entre l'avancée de la branche et le suivi : GitHub a déjà le texte local.
+        assertEquals(Plan(false, null, emptyList()), plan("a.md", "s2", "a.md", "s1", mapOf("a.md" to "s2")))
+    }
+
+    @Test
     fun fileDeletedOnGitHubIsSentAgain() {
         assertEquals(Plan(true, null, emptyList()), plan("a.md", "s1", "a.md", "s1", emptyMap()))
     }

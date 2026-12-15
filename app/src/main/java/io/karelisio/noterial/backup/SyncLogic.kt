@@ -60,8 +60,9 @@ fun plan(desired: String?, localSha: String?, storedPath: String?, storedSha: St
         upload = desired != null && atDesired != localSha,
         delete = storedPath?.takeIf { it != desired && atStored != null },
         conflicts = listOfNotNull(
-            // Modifié ailleurs : le fichier existe encore mais n'est plus celui qu'on a envoyé.
-            storedPath.takeIf { atStored != null && atStored != storedSha },
+            // Modifié ailleurs : le fichier existe encore mais n'est plus celui qu'on a envoyé
+            // (sauf s'il est déjà le texte local : envoi abouti dont le suivi n'a pas été noté).
+            storedPath.takeIf { atStored != null && atStored != storedSha && atStored != localSha },
             // Un autre contenu occupe déjà le chemin voulu (dépôt non fusionné, autre téléphone…).
             desired.takeIf { desired != storedPath && atDesired != null && atDesired != localSha },
         ),

@@ -328,6 +328,8 @@ object Backup {
                 val (text, blocks) = runCatching { MarkdownCodec.decode(String(gh.blob(repo, remote.getValue(path)))) }.getOrNull() ?: continue
                 val (copy, copyBlocks) = githubCopy(text, blocks, System.currentTimeMillis())
                 AppGraph.writeLock.withLock { AppGraph.dao.save(copy, copyBlocks) }
+                // Version distante désormais gardée : un nouvel essai après un échec ne la recopie pas.
+                if (path == item.sync?.remotePath || item.sync?.remotePath == null) AppGraph.backup.setRemote(item.id, path, remote.getValue(path))
                 conflictTitles += text.title.ifBlank { "Sans titre" }
             }
         }
