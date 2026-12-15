@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.room.Room
+import io.karelisio.noterial.audio.deleteOrphanMemos
 import io.karelisio.noterial.backup.Backup
 import io.karelisio.noterial.data.BackupDao
 import io.karelisio.noterial.data.NoterialDb
@@ -14,6 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import java.io.File
 
 class NoterialApp : Application() {
     override fun onCreate() {
@@ -32,6 +34,9 @@ object AppGraph {
         private set
     lateinit var backup: BackupDao
         private set
+    /** Mémos vocaux : `memos/<textId>/<blockId>_<epochMs>.m4a`. */
+    lateinit var memosRoot: File
+        private set
 
     /** Survit aux écrans : une écriture lancée en quittant l'éditeur va jusqu'au bout. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -45,7 +50,11 @@ object AppGraph {
         backup = db.backup()
         prefs = context.getSharedPreferences("noterial", Context.MODE_PRIVATE)
         lexique = Lexique(context)
+        memosRoot = File(context.filesDir, "memos")
         Backup.init(context, db)
-        scope.launch { dao.purge(System.currentTimeMillis() - 30L * 24 * 3600 * 1000) }
+        scope.launch {
+            dao.purge(System.currentTimeMillis() - 30L * 24 * 3600 * 1000)
+            deleteOrphanMemos()
+        }
     }
 }

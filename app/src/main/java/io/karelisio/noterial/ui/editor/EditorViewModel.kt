@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.karelisio.noterial.AppGraph
+import io.karelisio.noterial.audio.memoDir
 import io.karelisio.noterial.data.BlockEntity
 import io.karelisio.noterial.data.BlockType
 import io.karelisio.noterial.data.TextEntity
@@ -127,7 +128,7 @@ class EditorViewModel(private val id: String) : ViewModel() {
 
     private fun restore(d: Doc?) {
         d ?: return
-        update { d }
+        update { d.copy(text = d.text.copy(instruUri = it.text.instruUri)) } // l'instru ne fait pas partie de l'historique
         if (title.text.toString() != d.text.title) title.setTextAndPlaceCursorAtEnd(d.text.title)
         d.blocks.forEach { b -> fields[b.id]?.takeIf { it.text.toString() != b.content }?.setTextAndPlaceCursorAtEnd(b.content) }
     }
@@ -171,10 +172,25 @@ class EditorViewModel(private val id: String) : ViewModel() {
     override fun onCleared() {
         AppGraph.scope.launch {
             AppGraph.writeLock.withLock {
-                if (doc?.isEmpty == true) {
+                if (doc?.isEmpty == true && memoDir(id).list().isNullOrEmpty()) {
                     discarded = true
                     dao.hardDelete(id)
                 }
+            }
+        }
+    }
+
+    /** Attache (ou retire, si null) l'instru : un content:// dont la lecture est déjà autorisée durablement. */
+    fun setInstru(uri: String?) = update { it.copy(text = it.text.copy(instruUri = uri)) }
+
+    /** Un mémo n'est rattaché qu'à un texte écrit en base (sinon il serait supprimé comme orphelin). */
+    fun ensureSaved() {
+        AppGraph.scope.launch {
+            AppGraph.writeLock.withLock {
+                val d = doc ?: return@withLock
+                if (discarded || dao.text(id) != null) return@withLock
+                dao.save(d.text.copy(updatedAt = System.currentTimeMillis()), d.blocks)
+                saved = d
             }
         }
     }

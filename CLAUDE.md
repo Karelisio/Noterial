@@ -20,12 +20,12 @@ Release : modifier `VERSION` (X.Y.Z) et pousser sur `main`. Le workflow `.github
 Signature : variables `NOTERIAL_KEYSTORE`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` (secrets du dépôt en CI).
 
 ## Architecture (`app/src/main/java/io/karelisio/noterial`)
-- `data/` Room : textes, blocs, versions, mémos. Écriture à chaque frappe.
+- `data/` Room : textes, blocs, versions. Écriture à chaque frappe.
 - `markdown/` texte ⇄ Markdown (front matter + blocs) : format unique pour GitHub, copie locale, export.
 - `backup/` envoi GitHub (Git Data API, un commit par lot), WorkManager, copie locale SAF, jeton chiffré Keystore.
 - `rhyme/` phonétique (Lexique 3.83 embarqué + règles), rimes, syllabes.
 - `importer/` import ColorNote (.backup/.doc chiffrés).
-- `audio/` instru, mémos vocaux, prompteur. `update/` mise à jour in-app. `widget/` Glance.
+- `audio/` instru (Media3), mémos vocaux (fichiers `filesDir/memos/<textId>/<blockId>_<epochMs>.m4a`, pas de table), prompteur. `update/` mise à jour in-app. `widget/` Glance.
 - `ui/` écrans Compose et thème (`ui/theme`). Pas de framework de DI : objets simples.
 
 ## Délégation

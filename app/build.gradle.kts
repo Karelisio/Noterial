@@ -74,6 +74,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.process)
     implementation(libs.work.runtime)
     implementation(libs.documentfile)
+    implementation(libs.media3.exoplayer)
     debugImplementation(libs.compose.ui.tooling)
     testImplementation(libs.junit)
     testImplementation(libs.org.json) // org.json d'Android n'existe pas sur la JVM des tests

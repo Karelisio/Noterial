@@ -1,8 +1,11 @@
 package io.karelisio.noterial.ui.editor
 
+import android.app.Application
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
@@ -44,8 +47,12 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Highlight
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.MusicOff
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Slideshow
 import androidx.compose.material.icons.rounded.UnfoldLess
 import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material3.DropdownMenu
@@ -70,6 +77,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -79,7 +87,10 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
@@ -89,9 +100,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import androidx.core.content.edit
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.karelisio.noterial.AppGraph
+import io.karelisio.noterial.audio.AudioViewModel
+import io.karelisio.noterial.audio.BlockMemos
+import io.karelisio.noterial.audio.InstruBar
+import io.karelisio.noterial.audio.PrompterOverlay
 import io.karelisio.noterial.backup.Backup
 import io.karelisio.noterial.data.BlockEntity
 import io.karelisio.noterial.data.BlockType
@@ -102,6 +119,7 @@ import io.karelisio.noterial.rhyme.RhymeEngine
 import io.karelisio.noterial.ui.SaveStatusChip
 import io.karelisio.noterial.ui.sharedContainer
 import io.karelisio.noterial.ui.theme.cardColor
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
@@ -109,7 +127,6 @@ import kotlinx.coroutines.withContext
 import sh.calvin.reorderable.ReorderableCollectionItemScope
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
-import java.io.File
 
 /** Corps des paroles : grand, aéré (interligne 1,6). */
 private val LyricsSize = 20.sp
@@ -121,6 +138,22 @@ fun EditorScreen(id: String, isNew: Boolean, onBack: () -> Unit, onHistory: () -
     val vm = viewModel { EditorViewModel(id) }
     val doc = vm.doc
     val context = LocalContext.current
+    val app = context.applicationContext as Application
+    val audio = viewModel { AudioViewModel(app, id) }
+    val instru = doc?.text?.instruUri
+    LaunchedEffect(instru) { audio.setInstru(instru) }
+    // En quittant l'éditeur (arrière-plan, historique, retour), le son s'arrête : pas de lecture en tâche de fond.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { audio.stopAll() }
+    val pickInstru = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
+        // shortcut: la permission n'est jamais rendue (une même instru peut servir à plusieurs textes) ; plafond Android de 512 fichiers.
+        runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        vm.setInstru(uri.toString())
+    }
+    var prompter by rememberSaveable { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
+    var instruHeight by remember { mutableStateOf(0.dp) }
+    val density = LocalDensity.current
     val dir = LocalLayoutDirection.current
     val list = rememberLazyListState()
     val reorder = rememberReorderableLazyListState(list) { from, to -> vm.move(from.key, to.key) }
@@ -165,82 +198,118 @@ fun EditorScreen(id: String, isNew: Boolean, onBack: () -> Unit, onHistory: () -
     val backup by Backup.state.collectAsStateWithLifecycle()
     val color = doc?.text?.color ?: 0
     val background = if (color == 0) MaterialTheme.colorScheme.surface else cardColor(color)
-    Scaffold(
-        modifier = Modifier.sharedContainer(if (isNew) "new" else "text-$id", RoundedCornerShape(24.dp)),
-        containerColor = background,
-        contentWindowInsets = WindowInsets.safeDrawing, // inclut le clavier
-        topBar = {
-            TopAppBar(
-                title = {},
-                navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Retour") } },
-                actions = { SaveStatusChip(backup.status) },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = background),
-            )
-        },
-    ) { padding ->
-        Box(Modifier.fillMaxSize()) {
-            if (doc != null) LazyColumn(
-                state = list,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = padding.calculateStartPadding(dir) + 20.dp,
-                    end = padding.calculateEndPadding(dir) + 20.dp,
-                    top = padding.calculateTopPadding(),
-                    bottom = padding.calculateBottomPadding() + 112.dp + barSpace,
-                ),
-            ) {
-                item(key = TITLE) { TitleField(vm, onTyped) }
-                items(doc.blocks, key = { it.id }) { block ->
-                    ReorderableItem(reorder, key = block.id) { dragging ->
-                        BlockItem(block, dragging, vm, onTyped, colors, analysis.syllables[block.id], onWord)
+    Box {
+        Scaffold(
+            modifier = Modifier.sharedContainer(if (isNew) "new" else "text-$id", RoundedCornerShape(24.dp)),
+            containerColor = background,
+            contentWindowInsets = WindowInsets.safeDrawing, // inclut le clavier
+            topBar = {
+                TopAppBar(
+                    title = {},
+                    navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Retour") } },
+                    actions = { SaveStatusChip(backup.status) },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = background),
+                )
+            },
+        ) { padding ->
+            Box(Modifier.fillMaxSize()) {
+                if (doc != null) LazyColumn(
+                    state = list,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = padding.calculateStartPadding(dir) + 20.dp,
+                        end = padding.calculateEndPadding(dir) + 20.dp,
+                        top = padding.calculateTopPadding(),
+                        bottom = padding.calculateBottomPadding() + 112.dp + barSpace + if (instru != null) instruHeight else 0.dp,
+                    ),
+                ) {
+                    item(key = TITLE) { TitleField(vm, onTyped) }
+                    items(doc.blocks, key = { it.id }) { block ->
+                        ReorderableItem(reorder, key = block.id) { dragging ->
+                            BlockItem(block, dragging, vm, audio, onTyped, colors, analysis.syllables[block.id], onWord)
+                        }
+                    }
+                    if (doc.blocks.isEmpty()) item(key = "add") {
+                        TextButton({ vm.addAfter(null) }) {
+                            Icon(Icons.Rounded.Add, null)
+                            Text("Ajouter un bloc", Modifier.padding(start = 8.dp))
+                        }
                     }
                 }
-                if (doc.blocks.isEmpty()) item(key = "add") {
-                    TextButton({ vm.addAfter(null) }) {
-                        Icon(Icons.Rounded.Add, null)
-                        Text("Ajouter un bloc", Modifier.padding(start = 8.dp))
-                    }
-                }
-            }
 
-            Column(
-                Modifier.align(Alignment.BottomCenter).padding(bottom = padding.calculateBottomPadding() + 16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                AnimatedVisibility(
-                    visible = barOpen,
-                    enter = slideInVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { it / 2 } + fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
-                    exit = slideOutVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it / 2 } + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
+                Column(
+                    Modifier.align(Alignment.BottomCenter).padding(bottom = padding.calculateBottomPadding() + 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    tapped?.let { (blockId, word) ->
-                        RhymeBar(word, onPick = { vm.insertWord(blockId, it); barOpen = false }, onClose = { barOpen = false })
-                    }
-                }
-                AnimatedVisibility(
-                    visible = doc != null && !typing,
-                    enter = slideInVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { it } + fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
-                    exit = slideOutVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it } + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
-                ) {
-                    HorizontalFloatingToolbar(
-                        expanded = true,
-                        floatingActionButton = {
-                            FloatingToolbarDefaults.VibrantFloatingActionButton({ vm.addAfter(null) }) { Icon(Icons.Rounded.Add, "Ajouter un bloc") }
-                        },
-                        colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(),
+                    AnimatedVisibility(
+                        visible = barOpen,
+                        enter = slideInVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { it / 2 } + fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
+                        exit = slideOutVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it / 2 } + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
                     ) {
-                        IconButton({ vm.undo() }, enabled = vm.canUndo) { Icon(Icons.AutoMirrored.Rounded.Undo, "Annuler") }
-                        IconButton({ vm.redo() }, enabled = vm.canRedo) { Icon(Icons.AutoMirrored.Rounded.Redo, "Rétablir") }
-                        IconToggleButton(
-                            highlight,
-                            { on -> highlight = on; AppGraph.prefs.edit { putBoolean(PREF_RHYMES, on) } },
-                            colors = IconButtonDefaults.iconToggleButtonVibrantColors(),
-                        ) { Icon(Icons.Rounded.Highlight, "Surligner les rimes") }
-                        IconButton({ vm.doc?.let { shareTxt(context, it) } }) { Icon(Icons.Rounded.Share, "Partager en .txt") }
-                        IconButton(onHistory) { Icon(Icons.Rounded.History, "Historique des versions") }
+                        tapped?.let { (blockId, word) ->
+                            RhymeBar(word, onPick = { vm.insertWord(blockId, it); barOpen = false }, onClose = { barOpen = false })
+                        }
+                    }
+                    if (instru != null) InstruBar(
+                        audio,
+                        onReplace = { pickInstru.launch(arrayOf("audio/*")) },
+                        onRemove = { vm.setInstru(null) },
+                        Modifier.onSizeChanged { instruHeight = with(density) { it.height.toDp() + 12.dp } },
+                    )
+                    AnimatedVisibility(
+                        visible = doc != null && !typing,
+                        enter = slideInVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { it } + fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
+                        exit = slideOutVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it } + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
+                    ) {
+                        HorizontalFloatingToolbar(
+                            expanded = true,
+                            floatingActionButton = {
+                                FloatingToolbarDefaults.VibrantFloatingActionButton({ vm.addAfter(null) }) { Icon(Icons.Rounded.Add, "Ajouter un bloc") }
+                            },
+                            colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(),
+                        ) {
+                            IconButton({ vm.undo() }, enabled = vm.canUndo) { Icon(Icons.AutoMirrored.Rounded.Undo, "Annuler") }
+                            IconButton({ vm.redo() }, enabled = vm.canRedo) { Icon(Icons.AutoMirrored.Rounded.Redo, "Rétablir") }
+                            IconToggleButton(
+                                highlight,
+                                { on -> highlight = on; AppGraph.prefs.edit { putBoolean(PREF_RHYMES, on) } },
+                                colors = IconButtonDefaults.iconToggleButtonVibrantColors(),
+                            ) { Icon(Icons.Rounded.Highlight, "Surligner les rimes") }
+                            IconButton({ focusManager.clearFocus(); prompter = true }, enabled = doc?.blocks?.any { it.content.isNotBlank() } == true) {
+                                Icon(Icons.Rounded.Slideshow, "Mode prompteur")
+                            }
+                            EditorMoreMenu(
+                                hasInstru = instru != null,
+                                onShare = { vm.doc?.let { shareTxt(context, it) } },
+                                onHistory = onHistory,
+                                onPickInstru = { pickInstru.launch(arrayOf("audio/*")) },
+                                onRemoveInstru = { vm.setInstru(null) },
+                            )
+                        }
                     }
                 }
             }
+        }
+        PrompterOverlay(prompter, doc?.blocks.orEmpty(), audio) { prompter = false }
+    }
+}
+
+/** Actions secondaires de l'éditeur, regroupées pour garder la barre d'outils courte. */
+@Composable
+private fun EditorMoreMenu(hasInstru: Boolean, onShare: () -> Unit, onHistory: () -> Unit, onPickInstru: () -> Unit, onRemoveInstru: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton({ open = true }) { Icon(Icons.Rounded.MoreVert, "Plus d'options") }
+        DropdownMenu(open, { open = false }) {
+            DropdownMenuItem(
+                { Text(if (hasInstru) "Remplacer l'instru" else "Ajouter une instru") },
+                { open = false; onPickInstru() },
+                leadingIcon = { Icon(Icons.Rounded.LibraryMusic, null) },
+            )
+            if (hasInstru) DropdownMenuItem({ Text("Retirer l'instru") }, { open = false; onRemoveInstru() }, leadingIcon = { Icon(Icons.Rounded.MusicOff, null) })
+            DropdownMenuItem({ Text("Historique des versions") }, { open = false; onHistory() }, leadingIcon = { Icon(Icons.Rounded.History, null) })
+            DropdownMenuItem({ Text("Partager en .txt") }, { open = false; onShare() }, leadingIcon = { Icon(Icons.Rounded.Share, null) })
         }
     }
 }
@@ -285,6 +354,7 @@ private fun ReorderableCollectionItemScope.BlockItem(
     block: BlockEntity,
     dragging: Boolean,
     vm: EditorViewModel,
+    audio: AudioViewModel,
     onTyped: () -> Unit,
     rhymes: Map<String, Color>,
     syllables: List<Int>?,
@@ -309,7 +379,7 @@ private fun ReorderableCollectionItemScope.BlockItem(
                 IconButton({}, Modifier.draggableHandle(onDragStarted = { vm.beginDrag() })) {
                     Icon(Icons.Rounded.DragHandle, "Glisser pour déplacer le bloc", tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
                 }
-                BlockMenu(block, vm)
+                BlockMenu(block, vm) { audio.recorderBlock = block.id }
             }
             if (block.collapsed) {
                 Text(
@@ -329,6 +399,7 @@ private fun ReorderableCollectionItemScope.BlockItem(
                     syllables = syllables,
                     onCursor = { onWord(block.id, RhymeEngine.wordAt(field.text, it)?.let { r -> field.text.substring(r.first, r.last + 1) }) },
                 )
+                BlockMemos(block.id, audio, onBeforeRecord = vm::ensureSaved, Modifier.padding(start = Gutter, end = 8.dp))
             }
         }
     }
@@ -357,12 +428,17 @@ private fun TypeLabel(block: BlockEntity, vm: EditorViewModel) {
 }
 
 @Composable
-private fun BlockMenu(block: BlockEntity, vm: EditorViewModel) {
+private fun BlockMenu(block: BlockEntity, vm: EditorViewModel, onRecord: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton({ open = true }) { Icon(Icons.Rounded.MoreVert, "Options du bloc", tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)) }
         DropdownMenu(open, { open = false }) {
             DropdownMenuItem({ Text("Ajouter un bloc après") }, { open = false; vm.addAfter(block.id) }, leadingIcon = { Icon(Icons.Rounded.Add, null) })
+            DropdownMenuItem(
+                { Text("Enregistrer un mémo vocal") },
+                { open = false; if (block.collapsed) vm.toggleCollapsed(block.id); onRecord() },
+                leadingIcon = { Icon(Icons.Rounded.Mic, null) },
+            )
             DropdownMenuItem({ Text("Dupliquer") }, { open = false; vm.duplicate(block.id) }, leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) })
             DropdownMenuItem(
                 { Text(if (block.collapsed) "Déplier" else "Replier") },

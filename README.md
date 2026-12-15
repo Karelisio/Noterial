@@ -52,6 +52,10 @@ Sur un nouveau téléphone, reconnecte-toi au même dépôt : tout revient.
 - Anti-doublon : une note est « déjà présente » si un texte (corbeille comprise) porte son uuid ColorNote ; l'uuid est écrit dans le front matter Markdown (`colornote:`) pour survivre à une restauration depuis GitHub.
 - Mot de passe : « 0000 » (celui de ColorNote sans mot de passe) est essayé sans rien demander ; le dialogue n'apparaît que s'il échoue. Une erreur de déchiffrement d'une sauvegarde non compressée se lit « mot de passe incorrect » (impossible de la distinguer d'un fichier abîmé).
 - Partage : Noterial apparaît dans le menu Partager pour tout fichier (`*/*`, l'extension `.backup` est inconnue d'Android) et dans « Ouvrir avec » pour les fichiers `.backup`/`.doc` ; un fichier qui n'est pas une sauvegarde ColorNote est refusé dès ses 8 premiers octets.
+- Instru : lecture en boucle activée par défaut ; boucle A-B par un seul bouton (Poser A → Poser B, qui repart de A → Effacer) ; vitesse, boucle et A-B ne sont pas mémorisés d'une ouverture à l'autre. L'instru (et un enregistrement en cours, qui est gardé) s'arrête dès que l'éditeur n'est plus à l'écran (arrière-plan, historique).
+- « Le beat » : cercle au chargement, cookie à l'arrêt, éclat en lecture ; la pulsation suit le volume rapporté au pic récent (une instru calme bat aussi), recalé sur le moment où le son est entendu.
+- Mémos : enregistrés depuis le menu du bloc, rangés du plus ancien au plus récent sous le bloc ; un bloc supprimé garde ses mémos sur le disque (annuler le rétablit avec eux), un bloc dupliqué ne les copie pas. Un texte vide qui a des mémos n'est pas jeté en quittant l'éditeur.
+- Prompteur : fond noir, texte blanc 40 sp quel que soit le thème ; vitesse en dp/s (10–150, 40 par défaut, mémorisée) ; il lance l'instru à l'ouverture et la coupe en sortant. Partager, Historique et l'instru passent dans le menu « plus » de la barre d'outils.
 
 ## Licences
 

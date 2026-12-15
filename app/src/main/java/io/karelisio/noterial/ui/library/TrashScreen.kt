@@ -33,6 +33,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.karelisio.noterial.AppGraph
+import io.karelisio.noterial.audio.deleteOrphanMemos
+import io.karelisio.noterial.audio.memoDir
 import io.karelisio.noterial.data.LibraryItem
 import io.karelisio.noterial.ui.EmptyState
 import kotlinx.coroutines.launch
@@ -99,14 +101,24 @@ fun TrashScreen(onBack: () -> Unit) {
         "Tous les textes de la corbeille seront supprimés définitivement.",
         "Vider",
         onDismiss = { confirmEmpty = false },
-    ) { AppGraph.scope.launch { dao.purge(Long.MAX_VALUE) } }
+    ) {
+        AppGraph.scope.launch {
+            dao.purge(Long.MAX_VALUE)
+            deleteOrphanMemos()
+        }
+    }
     confirmDelete?.let { item ->
         ConfirmDialog(
             "Supprimer définitivement ?",
             "« ${item.text.title.ifBlank { "Sans titre" }} » sera perdu pour de bon.",
             "Supprimer",
             onDismiss = { confirmDelete = null },
-        ) { AppGraph.scope.launch { dao.hardDelete(item.text.id) } }
+        ) {
+            AppGraph.scope.launch {
+                dao.hardDelete(item.text.id)
+                memoDir(item.text.id).deleteRecursively()
+            }
+        }
     }
 }
 
