@@ -1,5 +1,6 @@
 package io.karelisio.noterial.backup
 
+import androidx.annotation.Keep
 import androidx.compose.ui.platform.LocalView
 import io.karelisio.noterial.ui.OnChange
 import io.karelisio.noterial.ui.click
@@ -105,7 +106,8 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.IOException
 
-/** Étapes de la connexion guidée. */
+/** Étapes de la connexion guidée. Gardée par R8 : la navigation retrouve l'enum d'une route par son nom. */
+@Keep
 enum class ConnectStep(val title: String) {
     REPO("Crée un dépôt privé"),
     TOKEN("Crée un jeton d'accès"),
