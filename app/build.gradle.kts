@@ -76,4 +76,5 @@ dependencies {
     implementation(libs.documentfile)
     debugImplementation(libs.compose.ui.tooling)
     testImplementation(libs.junit)
+    testImplementation(libs.org.json) // org.json d'Android n'existe pas sur la JVM des tests
 }

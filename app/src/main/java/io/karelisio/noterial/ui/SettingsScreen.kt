@@ -1,5 +1,7 @@
 package io.karelisio.noterial.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -9,6 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.MoveToInbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeFlexibleTopAppBar
@@ -22,7 +25,9 @@ import io.karelisio.noterial.backup.BackupSettings
 import io.karelisio.noterial.backup.ConnectStep
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onAbout: () -> Unit, onConnect: (ConnectStep) -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onAbout: () -> Unit, onConnect: (ConnectStep) -> Unit, onImport: (String) -> Unit) {
+    // .backup/.doc : extensions inconnues d'Android, d'où */*.
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let { uri -> onImport(uri.toString()) } }
     Scaffold(
         topBar = {
             LargeFlexibleTopAppBar(
@@ -34,6 +39,11 @@ fun SettingsScreen(onBack: () -> Unit, onAbout: () -> Unit, onConnect: (ConnectS
         Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
             BackupSettings(onConnect)
             Spacer(Modifier.height(12.dp))
+            ListItem(
+                onClick = { pick.launch(arrayOf("*/*")) },
+                supportingContent = { Text("Fichier .backup ou .doc d'une sauvegarde ColorNote") },
+                leadingContent = { Icon(Icons.Outlined.MoveToInbox, null) },
+            ) { Text("Importer depuis ColorNote") }
             ListItem(
                 onClick = onAbout,
                 supportingContent = { Text("Version, crédits et licences") },

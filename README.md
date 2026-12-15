@@ -10,7 +10,7 @@ L'ancienne version web (React/Capacitor/Supabase) est archivée au tag `v0.1.3`.
 2. **Créer ton dépôt** (facultatif, pour la sauvegarde) : il te faut un compte GitHub gratuit. Dans l'appli, *Réglages › Sauvegarde › Connecter GitHub* ouvre la page de création d'un dépôt : garde-le **privé**.
 3. **Créer un jeton** : l'étape suivante ouvre la page des jetons « fine-grained ». Choisis *Only select repositories* → ton dépôt, puis *Permissions › Contents › Read and write*. Copie le jeton.
 4. **Se connecter** : colle le jeton dans l'appli et choisis ton dépôt dans la liste. L'appli vérifie qu'il est privé et accessible en écriture.
-5. **Importer ColorNote** : dans ColorNote, *Paramètres › Sauvegarde* crée un fichier `.backup` (ou `.doc`). Dans Noterial, *Réglages › Importer ColorNote* (ou *Partager › Noterial* depuis le gestionnaire de fichiers), puis entre ton mot de passe ColorNote si tu en as mis un. Relancer l'import ne crée pas de doublons.
+5. **Importer ColorNote** : dans ColorNote, *Paramètres › Sauvegarde* crée un fichier `.backup` (ou `.doc`). Dans Noterial, *Réglages › Importer depuis ColorNote* (ou *Partager › Noterial* depuis le gestionnaire de fichiers), puis entre ton mot de passe ColorNote si tu en as mis un. Relancer l'import ne crée pas de doublons.
 
 Sur un nouveau téléphone, reconnecte-toi au même dépôt : tout revient.
 
@@ -46,9 +46,17 @@ Sur un nouveau téléphone, reconnecte-toi au même dépôt : tout revient.
 - Changement de dépôt : « Envoyer maintenant » ou non, tout partira au prochain envoi automatique ; remplacer le jeton sur le même dépôt garde l'état d'envoi.
 - Historique : une version = l'état d'avant une écriture, au plus toutes les 5 min, plus une à chaque envoi ; 200 par texte. La restauration reprend titre et blocs (pas dossier, couleur, épingle) et s'annule dans l'éditeur ; la comparaison porte sur le texte brut (titre + blocs).
 - Droit d'écriture vérifié par `permissions.push` du dépôt (droit du compte) ; si le jeton n'a que la lecture, l'erreur arrive au premier envoi, avec un message clair.
+- Import ColorNote : chaque note devient un texte à un seul bloc Vrac (retours ligne normalisés en `\n`), titre, dates de création et de modification gardés. Couleurs : rouge, orange, jaune, vert → mêmes teintes, bleu → Bleu, violet → Violet ; noir, gris et blanc → aucune couleur.
+- Checklists ColorNote : les lignes sont gardées telles quelles, `[ ] ` devient `☐ ` et `[V] `/`[v] ` devient `☑ `.
+- Non importées : notes à la corbeille de ColorNote, notes supprimées, réglages et enregistrements internes. Les notes verrouillées sont importées en clair (leur clé est fixe dans ColorNote) ; une note verrouillée illisible est ignorée et comptée à part.
+- Anti-doublon : une note est « déjà présente » si un texte (corbeille comprise) porte son uuid ColorNote ; l'uuid est écrit dans le front matter Markdown (`colornote:`) pour survivre à une restauration depuis GitHub.
+- Mot de passe : « 0000 » (celui de ColorNote sans mot de passe) est essayé sans rien demander ; le dialogue n'apparaît que s'il échoue. Une erreur de déchiffrement d'une sauvegarde non compressée se lit « mot de passe incorrect » (impossible de la distinguer d'un fichier abîmé).
+- Partage : Noterial apparaît dans le menu Partager pour tout fichier (`*/*`, l'extension `.backup` est inconnue d'Android) et dans « Ouvrir avec » pour les fichiers `.backup`/`.doc` ; un fichier qui n'est pas une sauvegarde ColorNote est refusé dès ses 8 premiers octets.
 
 ## Licences
 
 Code : voir le dépôt. Skills `.claude/skills/ponytail*` : MIT © DietrichGebert.
 
 Rimes et syllabes : **Lexique 3.83** — Boris New & Christophe Pallier, [www.lexique.org](http://www.lexique.org) — licence [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.fr). La base dérivée embarquée (`app/src/main/assets/lexique.db`, produite par `tools/build_lexique.py`) est diffusée sous la même licence. Référence : New, B., Pallier, C., Brysbaert, M., & Ferrand, L. (2004). Lexique 2 : A New French Lexical Database. *Behavior Research Methods*, 36(3), 516-524.
+
+Import ColorNote : implémenté d'après la description du format de [obsidian_colornote_importer](https://github.com/ladosha/obsidian_colornote_importer) (`docs/FORMAT.md`) — licence MIT © 2026 Vladislav Dashtu. Aucun code repris tel quel.

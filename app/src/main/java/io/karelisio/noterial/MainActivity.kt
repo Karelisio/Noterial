@@ -1,5 +1,7 @@
 package io.karelisio.noterial
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -14,6 +16,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.core.content.IntentCompat
+import io.karelisio.noterial.importer.ColorNoteImportScreen
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.karelisio.noterial.backup.Backup
 import io.karelisio.noterial.backup.ConnectStep
@@ -46,6 +50,7 @@ import java.util.UUID
 @Serializable data object About
 @Serializable data class BackupConnect(val start: ConnectStep)
 @Serializable data class VersionHistory(val id: String)
+@Serializable data class ImportColorNote(val uri: String? = null)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -53,15 +58,22 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         val open = intent.getStringExtra(Backup.EXTRA_OPEN)
-        setContent { NoterialTheme { NoterialNav(open) } }
+        // Fichier reçu par Partager ou Ouvrir avec (sauvegarde ColorNote) ; pas de nouvel import à la recréation.
+        val shared = if (savedInstanceState != null) null else when (intent.action) {
+            Intent.ACTION_SEND -> IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+            Intent.ACTION_VIEW -> intent.data
+            else -> null
+        }
+        setContent { NoterialTheme { NoterialNav(open, shared?.toString()) } }
     }
 }
 
 @Composable
-private fun NoterialNav(open: String?) {
+private fun NoterialNav(open: String?, shared: String?) {
     val nav = rememberNavController()
     // Notification de sauvegarde : ouvre Réglages › Sauvegarde.
     LaunchedEffect(Unit) { if (open == Backup.OPEN_BACKUP) nav.navigate(Settings) }
+    LaunchedEffect(Unit) { if (shared != null) nav.navigate(ImportColorNote(shared)) }
     val motion = MaterialTheme.motionScheme
     // Ignore les doubles appuis pendant une transition (l'écran courant n'est plus RESUMED).
     fun NavBackStackEntry.go(route: Any) {
@@ -93,7 +105,11 @@ private fun NoterialNav(open: String?) {
                     EditorScreen(route.id, route.isNew, onBack = { e.back() }, onHistory = { e.go(VersionHistory(route.id)) })
                 }
                 screen<Trash> { e -> TrashScreen(onBack = { e.back() }) }
-                screen<Settings> { e -> SettingsScreen(onBack = { e.back() }, onAbout = { e.go(About) }, onConnect = { e.go(BackupConnect(it)) }) }
+                screen<Settings> { e ->
+                    // Au retour du sélecteur de fichier, l'écran n'est pas encore RESUMED : navigation directe.
+                    SettingsScreen(onBack = { e.back() }, onAbout = { e.go(About) }, onConnect = { e.go(BackupConnect(it)) }, onImport = { nav.navigate(ImportColorNote(it)) })
+                }
+                screen<ImportColorNote> { e -> ColorNoteImportScreen(e.toRoute<ImportColorNote>().uri, onBack = { e.back() }) }
                 screen<About> { e -> AboutScreen(onBack = { e.back() }) }
                 screen<BackupConnect> { e -> GitHubConnectScreen(e.toRoute<BackupConnect>().start, onBack = { e.back() }) }
                 screen<VersionHistory> { e ->

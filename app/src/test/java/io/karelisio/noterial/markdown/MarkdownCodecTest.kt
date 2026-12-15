@@ -22,6 +22,8 @@ class MarkdownCodecTest {
         val (t, b) = MarkdownCodec.decode(MarkdownCodec.encode(text, blocks))
         assertEquals(text, t)
         assertEquals(blocks, b)
+        val imported = text.copy(colorNoteKey = "0f1e2d3c-uuid-colornote")
+        assertEquals(imported, MarkdownCodec.decode(MarkdownCodec.encode(imported, blocks)).first)
     }
 
     @Test
