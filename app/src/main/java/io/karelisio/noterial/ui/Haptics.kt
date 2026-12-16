@@ -12,6 +12,7 @@ import io.karelisio.noterial.AppGraph
 
 /** Clé SharedPreferences : « Vibrations de l'interface » (activées par défaut). Jamais pendant la frappe. */
 const val PREF_HAPTICS = "vibrations_interface"
+const val PREF_RHYME_BAR = "bandeau_rimes"
 
 private fun View.haptic(constant: Int) {
     if (AppGraph.prefs.getBoolean(PREF_HAPTICS, true)) performHapticFeedback(constant)

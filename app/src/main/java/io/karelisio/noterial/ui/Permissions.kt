@@ -161,7 +161,7 @@ class PermissionsState(private val context: Context, private val launch: (String
         }
         if (intent != null) {
             runCatching { context.startActivity(intent) }
-                .onFailure { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg)) }
+                .recoverCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg)) } // sans écran de réglages (rare) : rien
         } else {
             AppGraph.prefs.edit { putBoolean("asked_$runtime", true) }
             launch(runtime!!)

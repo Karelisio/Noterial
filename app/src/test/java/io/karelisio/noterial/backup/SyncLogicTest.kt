@@ -121,4 +121,15 @@ class SyncLogicTest {
         assertEquals(blocks[0].content, copyBlocks[0].content)
         assertFalse(textPath(copy) == textPath(text))
     }
+
+    // --- arbre envoyé ---
+
+    @Test
+    fun entreesArbre() {
+        val upload = GitHub.treeEntry("textes/neons.md", null, "Des néons plein la tête")
+        assertEquals("Des néons plein la tête", upload.getString("content"))
+        assertFalse(upload.has("sha"))
+        assertEquals("abc", GitHub.treeEntry("m.m4a", "abc", null).getString("sha"))
+        assertTrue(GitHub.treeEntry("vieux.md", null, null).isNull("sha")) // suppression
+    }
 }

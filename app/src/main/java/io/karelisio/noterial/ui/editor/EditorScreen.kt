@@ -117,6 +117,7 @@ import io.karelisio.noterial.audio.AudioViewModel
 import io.karelisio.noterial.audio.BlockMemos
 import io.karelisio.noterial.audio.InstruBar
 import io.karelisio.noterial.audio.PrompterOverlay
+import io.karelisio.noterial.ui.PREF_RHYME_BAR
 import io.karelisio.noterial.ui.rememberReducedMotion
 import io.karelisio.noterial.backup.Backup
 import io.karelisio.noterial.data.BlockEntity
@@ -205,13 +206,13 @@ fun EditorScreen(id: String, isNew: Boolean, onBack: () -> Unit, onHistory: () -
         delay(600)
         val fresh = RhymeEngine.newRhymes(before, analysis.groups)
         settled = analysis.groups
-        if (fresh.isNotEmpty() && !reduced) wave = RhymeWave(fresh)
+        if (fresh.isNotEmpty() && !reduced && highlight) wave = RhymeWave(fresh) // surlignage coupé : pas de vague
     }
     val groupColors = rhymeColors(analysis.groups)
     val colors = if (highlight) groupColors else emptyMap()
     val onWord: (String, String?) -> Unit = { blockId, word ->
         if (word != null) tapped = blockId to word
-        barOpen = word != null
+        barOpen = word != null && AppGraph.prefs.getBoolean(PREF_RHYME_BAR, true) // lu au toucher : suit le réglage
     }
     val onTyped: () -> Unit = { keystrokes++; barOpen = false }
     val view = LocalView.current

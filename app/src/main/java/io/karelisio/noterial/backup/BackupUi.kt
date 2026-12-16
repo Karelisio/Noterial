@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -474,7 +475,7 @@ fun BackupSettings(onConnect: (ConnectStep) -> Unit) {
                     state.lastSentAt == 0L -> "Rien d'envoyé pour l'instant"
                     else -> "Dernier envoi ${relative(state.lastSentAt)}"
                 },
-            ) { SaveStatusChip(state.status) }
+            ) { SaveStatusChip(state.status, Modifier.padding(top = 4.dp).offset(x = (-8).dp)) }
             ErrorCard(state.error)
             AnimatedVisibility(state.conflicts > 0, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
                 Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.tertiaryContainer) {
@@ -577,7 +578,7 @@ private fun Header(icon: ImageVector, title: String, subtitle: String, trailing:
             Text(title, style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(2.dp))
             Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            trailing() // sous le sous-titre : un statut long n'écrase plus le nom du dépôt
         }
-        trailing()
     }
 }

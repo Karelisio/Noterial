@@ -23,6 +23,7 @@ enum class Sort(val label: String, val comparator: Comparator<LibraryItem>) {
     UPDATED("Modifiés récemment", compareByDescending { it.text.updatedAt }),
     CREATED("Créés récemment", compareByDescending { it.text.createdAt }),
     TITLE("Titre (A → Z)", compareBy(Collator.getInstance(Locale.FRENCH)) { it.text.title.ifBlank { "￿" } }),
+    COLOR("Couleur", compareBy<LibraryItem> { it.text.color.takeIf { c -> c > 0 } ?: 9 }.thenByDescending { it.text.updatedAt }), // sans couleur à la fin
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -31,6 +32,7 @@ class LibraryViewModel : ViewModel() {
     private val stay = SharingStarted.WhileSubscribed(5_000)
 
     val folder = MutableStateFlow<String?>(null)
+    val colorFilter = MutableStateFlow<Int?>(null) // appliqué à l'écran : les pastilles montrent les couleurs du dossier
     val query = MutableStateFlow("")
     val sort = MutableStateFlow(Sort.entries.firstOrNull { it.name == AppGraph.prefs.getString("sort", null) } ?: Sort.UPDATED)
 
@@ -54,14 +56,17 @@ class LibraryViewModel : ViewModel() {
         AppGraph.prefs.edit { putString("sort", s.name) }
     }
 
-    fun update(text: TextEntity) {
-        AppGraph.scope.launch { dao.update(text.copy(updatedAt = System.currentTimeMillis())) }
+    fun update(texts: List<TextEntity>) {
+        AppGraph.scope.launch {
+            val now = System.currentTimeMillis()
+            texts.forEach { dao.update(it.copy(updatedAt = now)) }
+        }
     }
 
     /** Corbeille après [delayMs] (le temps de la rature), même si l'écran est quitté entre-temps. */
-    fun trash(text: TextEntity, delayMs: Long) = AppGraph.scope.launch {
+    fun trash(texts: List<TextEntity>, delayMs: Long) = AppGraph.scope.launch {
         delay(delayMs)
         val now = System.currentTimeMillis()
-        dao.update(text.copy(deletedAt = now, updatedAt = now))
+        texts.forEach { dao.update(it.copy(deletedAt = now, updatedAt = now)) }
     }
 }
