@@ -1,5 +1,6 @@
 package io.karelisio.noterial.audio
 
+import android.os.SystemClock
 import android.view.View
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -32,6 +33,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.MonitorHeart
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -55,6 +57,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -84,9 +87,21 @@ import androidx.compose.ui.unit.dp
 import androidx.graphics.shapes.Morph
 import io.karelisio.noterial.ui.rememberReducedMotion
 
-/** Lecteur compact de l'instru, sous l'éditeur ; se déplie pour la boucle, la boucle A-B et la vitesse. */
+/**
+ * Lecteur compact de l'instru (fichier ou YouTube), sous l'éditeur ; se déplie pour la boucle, la boucle A-B, la vitesse et le tempo tapé.
+ * [onOpen] : ouvrir la vidéo YouTube ailleurs, libellé [openLabel].
+ */
 @Composable
-fun InstruBar(audio: AudioViewModel, onReplace: () -> Unit, onRemove: () -> Unit, modifier: Modifier = Modifier) {
+fun InstruBar(
+    audio: AudioViewModel,
+    bpm: Int?,
+    onBpm: (Int) -> Unit,
+    onReplace: () -> Unit,
+    onRemove: () -> Unit,
+    modifier: Modifier = Modifier,
+    onOpen: (() -> Unit)? = null,
+    openLabel: String = "",
+) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val view = LocalView.current
     Surface(
@@ -140,7 +155,7 @@ fun InstruBar(audio: AudioViewModel, onReplace: () -> Unit, onRemove: () -> Unit
                         )
                     }
                     Spacer(Modifier.weight(1f))
-                    InstruMenu(onReplace, onRemove)
+                    InstruMenu(onReplace, onRemove, onOpen, openLabel)
                 }
                 if (!audio.loop.active) Text(
                     "Appui long sur la barre : poser A puis B",
@@ -159,18 +174,54 @@ fun InstruBar(audio: AudioViewModel, onReplace: () -> Unit, onRemove: () -> Unit
                     )
                     TextButton({ audio.changeSpeed(1f) }, Modifier.width(76.dp), enabled = audio.speed != 1f) { Text(formatSpeed(audio.speed)) }
                 }
+                TapTempo(bpm, onBpm)
             }
         }
     }
 }
 
+/** Tempo tapé : chaque appui rebondit ; le BPM (moyenne des derniers appuis) est gardé avec le texte. */
 @Composable
-internal fun InstruMenu(onReplace: () -> Unit, onRemove: () -> Unit, onMorphe: (() -> Unit)? = null) {
+private fun TapTempo(bpm: Int?, onBpm: (Int) -> Unit) {
+    val view = LocalView.current
+    val taps = remember { mutableListOf<Long>() }
+    val bounce = remember { Animatable(1f) }
+    val spec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
+    val reduced = rememberReducedMotion()
+    var hit by remember { mutableIntStateOf(0) }
+    LaunchedEffect(hit) {
+        if (hit == 0 || reduced) return@LaunchedEffect
+        bounce.snapTo(0.9f)
+        bounce.animateTo(1f, spec)
+    }
+    Row(Modifier.padding(start = 8.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Rounded.MonitorHeart, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            bpm?.let { "$it BPM" } ?: "Tempo",
+            Modifier.weight(1f).padding(horizontal = 12.dp),
+            style = MaterialTheme.typography.titleMedium,
+        )
+        FilledTonalButton(
+            {
+                view.tick()
+                hit++
+                val now = SystemClock.uptimeMillis()
+                if (taps.isNotEmpty() && now - taps.last() > TAP_GAP_MS) taps.clear()
+                taps += now
+                tapTempo(taps)?.let(onBpm)
+            },
+            Modifier.graphicsLayer { scaleX = bounce.value; scaleY = bounce.value },
+        ) { Text("Taper le tempo") }
+    }
+}
+
+@Composable
+internal fun InstruMenu(onReplace: () -> Unit, onRemove: () -> Unit, onOpen: (() -> Unit)? = null, openLabel: String = "") {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton({ open = true }) { Icon(Icons.Rounded.MoreVert, "Options de l'instru") }
         DropdownMenu(open, { open = false }) {
-            if (onMorphe != null) DropdownMenuItem({ Text("Ouvrir dans Morphe") }, { open = false; onMorphe() })
+            if (onOpen != null) DropdownMenuItem({ Text(openLabel) }, { open = false; onOpen() })
             DropdownMenuItem({ Text("Remplacer l'instru") }, { open = false; onReplace() })
             DropdownMenuItem({ Text("Retirer l'instru") }, { open = false; onRemove() })
         }
@@ -260,7 +311,7 @@ private fun InstruTrack(audio: AudioViewModel) {
 fun BeatButton(audio: AudioViewModel, modifier: Modifier = Modifier, size: Dp = 56.dp) {
     val reduced = rememberReducedMotion()
     val target = when {
-        !audio.ready || audio.error -> MaterialShapes.Circle
+        audio.error || (!audio.ready && !(audio.youTube && !audio.youTubeOpen)) -> MaterialShapes.Circle // YouTube fermé : prêt à ouvrir
         audio.playing -> MaterialShapes.SoftBurst
         else -> MaterialShapes.Cookie9Sided
     }

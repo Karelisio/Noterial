@@ -1,12 +1,16 @@
 package io.karelisio.noterial.audio
 
 import android.app.Application
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
 import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
 import android.media.MediaRecorder
 import android.net.Uri
 import android.os.Looper
 import android.provider.OpenableColumns
+import android.webkit.WebView
 import androidx.annotation.OptIn
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -16,7 +20,10 @@ import androidx.compose.runtime.setValue
 import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
@@ -27,6 +34,7 @@ import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
 import androidx.media3.exoplayer.audio.TeeAudioProcessor
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import androidx.media3.session.MediaSession
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -35,8 +43,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Audio de l'éditeur du texte [textId] : instru (ExoPlayer), mémos vocaux (MediaRecorder / MediaPlayer).
- * Tout s'arrête avec l'éditeur ([onCleared]) ou quand l'appli passe en arrière-plan ([stopAll]) : pas de service.
+ * Audio de l'éditeur du texte [textId] : instru (ExoPlayer, ou lecteur YouTube intégré piloté en JavaScript), mémos vocaux (MediaRecorder / MediaPlayer).
+ * L'instru en fichier continue écran verrouillé ([InstruService]) tant que l'éditeur est ouvert ; le reste s'arrête en arrière-plan ([stopAll]).
  */
 @OptIn(UnstableApi::class)
 class AudioViewModel(app: Application, private val textId: String) : AndroidViewModel(app) {
@@ -46,12 +54,21 @@ class AudioViewModel(app: Application, private val textId: String) : AndroidView
     private val player = ExoPlayer.Builder(app) { handler, _, audioListener, _, _ ->
         val sink = DefaultAudioSink.Builder(app).setAudioProcessors(arrayOf(TeeAudioProcessor(meter))).build()
         arrayOf(MediaCodecAudioRenderer(app, MediaCodecSelector.DEFAULT, handler, audioListener, sink))
-    }.build()
+    }
+        .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
+        .setHandleAudioBecomingNoisy(true) // casque débranché : pause
+        .build()
+    private var session: MediaSession? = null
 
     var instruUri by mutableStateOf<String?>(null) // fichier audio seulement
         private set
     var youTube by mutableStateOf(false) // instru YouTube : ni ExoPlayer, ni mémo « avec l'instru », ni prompteur
         private set
+    var youTubeOpen by mutableStateOf(false) // mini-lecteur affiché
+        private set
+    private var link: String? = null
+    private var web: WebView? = null
+    private var pendingSeek: Long? = null // saut demandé avant que le lecteur YouTube soit prêt
     var instruName by mutableStateOf("")
         private set
     var playing by mutableStateOf(false)
@@ -117,7 +134,7 @@ class AudioViewModel(app: Application, private val textId: String) : AndroidView
             refreshMemos()
             // Horloge de l'interface : position, avancement du mémo, niveau du micro.
             while (isActive) {
-                position = player.currentPosition
+                if (youTube) pollYouTube() else position = player.currentPosition
                 memoPlayer?.let { if (it.duration > 0) memoProgress = it.currentPosition / it.duration.toFloat() }
                 recorder?.let { recordLevel = it.maxAmplitude / 32767f }
                 delay(if (playing || memoPlaying != null || recorder != null) 33 else 250)
@@ -128,38 +145,57 @@ class AudioViewModel(app: Application, private val textId: String) : AndroidView
     // ── Instru ────────────────────────────────────────────────────────────────
 
     /** Charge l'instru du texte (appelé quand le texte est chargé ou que son instru change). */
-    fun setInstru(link: String?) {
-        youTube = isYouTube(link)
-        val uri = link.takeUnless { youTube }
-        if (uri == instruUri) return
+    fun setInstru(value: String?) {
+        if (value == link) return
+        link = value
+        youTube = isYouTube(value)
+        youTubeOpen = false
+        val uri = value.takeUnless { youTube }
         instruUri = uri
         applyLoop(AbLoop())
         error = false
         ready = false
         duration = 0
-        if (uri == null) {
-            player.stop()
-            player.clearMediaItems()
-            return
-        }
-        instruName = displayName(uri.toUri())
-        player.setMediaItem(MediaItem.fromUri(uri))
+        position = 0
+        player.stop()
+        player.clearMediaItems()
+        instruName = if (youTube) "Instru YouTube" else uri?.let { instruDisplayName(getApplication(), it.toUri()) }.orEmpty()
+        if (uri == null) return
+        player.setMediaItem(MediaItem.Builder().setUri(uri).setMediaMetadata(MediaMetadata.Builder().setTitle(instruName).setArtist("Noterial").build()).build())
         player.prepare()
     }
 
-    fun togglePlay() = if (player.isPlaying) pause() else play()
+    /** Lecture/pause ; l'instru YouTube s'ouvre d'abord dans le mini-lecteur (lecture automatique). */
+    fun togglePlay() = when {
+        youTube && !youTubeOpen -> { youTubeOpen = true }
+        playing -> pause()
+        else -> play()
+    }
 
     fun play() {
+        if (youTube) return js("player.playVideo()") // lecteur fermé : rien (prompteur)
         if (instruUri == null) return
         stopMemo()
+        startSession()
         if (player.playbackState == Player.STATE_ENDED) player.seekTo(loop.a ?: 0)
         if (player.playbackState == Player.STATE_IDLE) player.prepare() // après une erreur : on réessaie
         player.play()
     }
 
-    fun pause() = player.pause()
+    fun pause() = if (youTube) js("player.pauseVideo()") else player.pause()
 
+    /** Saut dans l'instru ; YouTube fermé ou pas encore prêt : ouvre le mini-lecteur et saute dès qu'il l'est. */
     fun seekTo(ms: Long) {
+        if (youTube) {
+            if (!ready) {
+                pendingSeek = ms
+                youTubeOpen = true
+                return
+            }
+            js("player.seekTo(${ms / 1000.0}, true)")
+            position = ms
+            return
+        }
         player.seekTo(ms.coerceIn(0, duration))
         position = player.currentPosition
     }
@@ -171,12 +207,13 @@ class AudioViewModel(app: Application, private val textId: String) : AndroidView
 
     fun changeSpeed(value: Float) {
         speed = snapSpeed(value)
+        if (youTube) return js("player.setPlaybackRate($speed)") // YouTube arrondit à ses crans, relus par l'horloge
         meter.speed = speed
         player.playbackParameters = PlaybackParameters(speed) // hauteur 1 : seule la vitesse change
     }
 
     /** Pose A, puis B (et repart de A), puis efface : à la position de lecture, ou à [ms] (appui long sur la barre). */
-    fun nextLoopStep(ms: Long = player.currentPosition) {
+    fun nextLoopStep(ms: Long = if (youTube) position else player.currentPosition) {
         applyLoop(loop.next(ms.coerceIn(0, duration)))
         loop.a?.takeIf { loop.active }?.let(::seekTo)
     }
@@ -186,7 +223,7 @@ class AudioViewModel(app: Application, private val textId: String) : AndroidView
         loopMessage?.cancel()
         loopMessage = null
         val (a, b) = value
-        if (a == null || b == null) return
+        if (a == null || b == null || youTube) return // YouTube : boucle tenue par l'horloge
         // Message rejoué à chaque passage en B (exécuté sur le fil principal) : retour en A.
         loopMessage = player.createMessage { _, _ -> player.seekTo(a) }
             .setLooper(Looper.getMainLooper())
@@ -195,10 +232,59 @@ class AudioViewModel(app: Application, private val textId: String) : AndroidView
             .send()
     }
 
-    private fun displayName(uri: Uri): String = runCatching {
-        getApplication<Application>().contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-            ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
-    }.getOrNull() ?: uri.lastPathSegment ?: "Instru" // fichier partagé, copié dans l'appli
+    // ── YouTube (IFrame API dans la WebView du mini-lecteur) ─────────────────
+
+    /** Le mini-lecteur donne sa WebView à sa création, null à sa disparition. */
+    fun attachYouTube(view: WebView?) {
+        web = view
+        if (view == null) {
+            ready = false
+            playing = false
+        }
+    }
+
+    fun closeYouTube() {
+        youTubeOpen = false
+    }
+
+    private fun js(code: String) {
+        web?.evaluateJavascript("if (player && player.seekTo) { $code }", null)
+    }
+
+    /** Lit position, durée, état et vitesse ; tient la boucle A-B et la répétition. */
+    private fun pollYouTube() {
+        web?.evaluateJavascript("player && player.getDuration ? [player.getCurrentTime(), player.getDuration(), player.getPlayerState(), player.getPlaybackRate()].join() : ''") { result ->
+            val v = result.trim('"').split(',').mapNotNull { it.toDoubleOrNull() }
+            if (v.size < 4 || v[1] <= 0 || web == null) return@evaluateJavascript
+            val state = v[2].toInt()
+            position = (v[0] * 1000).toLong()
+            duration = (v[1] * 1000).toLong()
+            playing = state == 1
+            if (!ready) { // nouveau lecteur : vitesse choisie et saut en attente
+                ready = true
+                if (speed != 1f) js("player.setPlaybackRate($speed)")
+                pendingSeek?.let { pendingSeek = null; seekTo(it) }
+            } else speed = v[3].toFloat()
+            val (a, b) = loop
+            if (a != null && b != null && playing && position >= b) seekTo(a)
+            if (state == 0 && repeat) { // fin de la vidéo
+                seekTo(a ?: 0)
+                js("player.playVideo()")
+            }
+        }
+    }
+
+    // ── Écran verrouillé et casque ────────────────────────────────────────────
+
+    /** Session média à la première lecture : boutons du casque, écran verrouillé et notification ([InstruService]). */
+    private fun startSession() {
+        val app = getApplication<Application>()
+        if (session == null) {
+            val open = app.packageManager.getLaunchIntentForPackage(app.packageName)?.let { PendingIntent.getActivity(app, 0, it, PendingIntent.FLAG_IMMUTABLE) }
+            session = MediaSession.Builder(app, player).setId(textId).apply { open?.let(::setSessionActivity) }.build().also { InstruService.session = it }
+        }
+        app.startService(Intent(app, InstruService::class.java)) // à chaque lecture : Android a pu l'arrêter pendant une pause
+    }
 
     // ── Mémos ────────────────────────────────────────────────────────────────
 
@@ -312,15 +398,27 @@ class AudioViewModel(app: Application, private val textId: String) : AndroidView
         }
     }
 
-    /** L'appli passe en arrière-plan : on garde la prise en cours et on coupe le son. */
+    /** L'appli passe en arrière-plan : la prise est rangée, mémo et YouTube coupés ; l'instru en fichier continue (écran verrouillé). */
     fun stopAll() {
         stopRecording()
         stopMemo()
-        pause()
+        if (youTube) pause()
     }
 
     override fun onCleared() {
         stopAll()
+        session?.let {
+            val app = getApplication<Application>()
+            app.stopService(Intent(app, InstruService::class.java))
+            if (InstruService.session === it) InstruService.session = null
+            it.release()
+        }
         player.release()
     }
 }
+
+/** Nom affiché d'une instru en fichier. */
+fun instruDisplayName(context: Context, uri: Uri): String = runCatching {
+    context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+        ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+}.getOrNull() ?: uri.lastPathSegment ?: "Instru" // fichier partagé, copié dans l'appli

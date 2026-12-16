@@ -12,16 +12,27 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.SmartDisplay
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.TimerOff
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.core.net.toUri
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import io.karelisio.noterial.audio.YouTubeBar
 import io.karelisio.noterial.audio.YouTubeMiniPlayer
 import io.karelisio.noterial.audio.isYouTube
 import io.karelisio.noterial.audio.hasMorphe
-import io.karelisio.noterial.audio.openInMorphe
+import io.karelisio.noterial.audio.openYouTube
+import io.karelisio.noterial.audio.formatDuration
+import io.karelisio.noterial.audio.instruDisplayName
 import io.karelisio.noterial.audio.youTubeLink
 import io.karelisio.noterial.rhyme.endWords
 import io.karelisio.noterial.rhyme.repeatedEnds
@@ -195,11 +206,9 @@ fun EditorScreen(id: String, isNew: Boolean, onBack: () -> Unit, onHistory: () -
         vm.setInstru(uri.toString())
     }
     var prompter by rememberSaveable { mutableStateOf(false) }
-    var miniPlayer by rememberSaveable { mutableStateOf(false) }
     var linkDialog by rememberSaveable { mutableStateOf(false) }
     val keyboard = WindowInsets.isImeVisible
     val showInstruBar = instru != null && !keyboard
-    if (!isYouTube(instru)) miniPlayer = false
     val focusManager = LocalFocusManager.current
     var instruHeight by remember { mutableStateOf(0.dp) }
     val density = LocalDensity.current
@@ -234,6 +243,14 @@ fun EditorScreen(id: String, isNew: Boolean, onBack: () -> Unit, onHistory: () -
     val others by produceState<List<Pair<String, Set<String>>>?>(null) {
         if (repeatsOn) value = withContext(Dispatchers.IO) {
             AppGraph.dao.otherBlocks(id).map { it.title.ifBlank { "Sans titre" } to endWords(it.content).toSet() }.filter { it.second.size >= 2 }
+        }
+    }
+    // Instrus des autres textes (menu), lues une fois à l'ouverture : uri → libellé.
+    val recentInstrus by produceState<List<Pair<String, String>>>(emptyList()) {
+        value = withContext(Dispatchers.IO) {
+            AppGraph.dao.recentInstrus(id, 6).map { r ->
+                r.uri to if (isYouTube(r.uri)) "YouTube · ${r.title.ifBlank { "Sans titre" }}" else instruDisplayName(context, r.uri.toUri())
+            }
         }
     }
     var hints by remember { mutableStateOf<Map<String, List<Hint>>>(emptyMap()) }
@@ -299,7 +316,7 @@ fun EditorScreen(id: String, isNew: Boolean, onBack: () -> Unit, onHistory: () -
                     item(key = TITLE) { TitleField(vm, onTyped) }
                     items(doc.blocks, key = { it.id }) { block ->
                         ReorderableItem(reorder, key = block.id) { dragging ->
-                            BlockItem(block, dragging, vm, audio, onTyped, colors, analysis.syllables[block.id], onWord, placed.getOrPut(block.id) { Placed() }, hints[block.id].orEmpty())
+                            BlockItem(block, dragging, vm, audio, instru != null, onTyped, colors, analysis.syllables[block.id], onWord, placed.getOrPut(block.id) { Placed() }, hints[block.id].orEmpty())
                         }
                     }
                     if (doc.blocks.isEmpty()) item(key = "add") {
@@ -310,7 +327,7 @@ fun EditorScreen(id: String, isNew: Boolean, onBack: () -> Unit, onHistory: () -
                     }
                 }
                 RhymeWaveOverlay(wave, placed, groupColors, Modifier.fillMaxSize())
-                YouTubeMiniPlayer(instru.takeIf { miniPlayer }, onClose = { miniPlayer = false }, Modifier.padding(padding))
+                YouTubeMiniPlayer(instru.takeIf { audio.youTubeOpen }, audio, Modifier.padding(padding))
 
                 Column(
                     Modifier.align(Alignment.BottomCenter).padding(bottom = padding.calculateBottomPadding() + 16.dp),
@@ -333,18 +350,17 @@ fun EditorScreen(id: String, isNew: Boolean, onBack: () -> Unit, onHistory: () -
                         exit = shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
                     ) {
                         val measure = Modifier.onSizeChanged { instruHeight = with(density) { it.height.toDp() + 12.dp } }
-                        if (isYouTube(instru)) YouTubeBar(
-                            // Mini-lecteur intégré : Noterial reste à l'écran. Morphe (plein écran) seulement depuis le menu.
-                            onPlay = { miniPlayer = true },
-                            onReplace = { linkDialog = true },
-                            onRemove = { vm.setInstru(null) },
-                            onMorphe = { openInMorphe(context, instru!!); Unit }.takeIf { remember { hasMorphe(context) } },
-                            modifier = measure,
-                        ) else if (instru != null) InstruBar(
+                        // YouTube : même bandeau, lu dans le mini-lecteur intégré ; Morphe ou YouTube (plein écran) depuis le menu.
+                        val youTube = isYouTube(instru)
+                        if (instru != null) InstruBar(
                             audio,
-                            onReplace = { pickInstru.launch(arrayOf("audio/*")) },
+                            bpm = doc.text.bpm,
+                            onBpm = vm::setBpm,
+                            onReplace = { if (youTube) linkDialog = true else pickInstru.launch(arrayOf("audio/*")) },
                             onRemove = { vm.setInstru(null) },
-                            measure,
+                            modifier = measure,
+                            onOpen = { audio.pause(); openYouTube(context, instru, audio.position); Unit }.takeIf { youTube },
+                            openLabel = if (remember { hasMorphe(context) }) "Ouvrir dans Morphe" else "Ouvrir dans YouTube",
                         )
                     }
                     AnimatedVisibility(
@@ -371,8 +387,7 @@ fun EditorScreen(id: String, isNew: Boolean, onBack: () -> Unit, onHistory: () -
                                 enter = expandHorizontally(MaterialTheme.motionScheme.defaultSpatialSpec()) + fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
                                 exit = shrinkHorizontally(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
                             ) {
-                                if (isYouTube(instru)) IconButton({ view.click(); miniPlayer = true }) { Icon(Icons.Rounded.SmartDisplay, "Ouvrir le mini-lecteur YouTube") }
-                                else BeatButton(audio, Modifier.padding(horizontal = 4.dp), size = 40.dp)
+                                BeatButton(audio, Modifier.padding(horizontal = 4.dp), size = 40.dp)
                             }
                             IconButton({ focusManager.clearFocus(); prompter = true }, enabled = doc?.blocks?.any { it.content.isNotBlank() } == true) {
                                 Icon(Icons.Rounded.Slideshow, "Mode prompteur")
@@ -384,6 +399,8 @@ fun EditorScreen(id: String, isNew: Boolean, onBack: () -> Unit, onHistory: () -
                                 onPickInstru = { pickInstru.launch(arrayOf("audio/*")) },
                                 onLinkInstru = { linkDialog = true },
                                 onRemoveInstru = { vm.setInstru(null) },
+                                recent = recentInstrus.filter { it.first != instru }.take(5),
+                                onRecent = { vm.setInstru(it) },
                             )
                         }
                     }
@@ -397,7 +414,16 @@ fun EditorScreen(id: String, isNew: Boolean, onBack: () -> Unit, onHistory: () -
 
 /** Actions secondaires de l'éditeur, regroupées pour garder la barre d'outils courte. */
 @Composable
-private fun EditorMoreMenu(hasInstru: Boolean, onShare: () -> Unit, onHistory: () -> Unit, onPickInstru: () -> Unit, onLinkInstru: () -> Unit, onRemoveInstru: () -> Unit) {
+private fun EditorMoreMenu(
+    hasInstru: Boolean,
+    onShare: () -> Unit,
+    onHistory: () -> Unit,
+    onPickInstru: () -> Unit,
+    onLinkInstru: () -> Unit,
+    onRemoveInstru: () -> Unit,
+    recent: List<Pair<String, String>>,
+    onRecent: (String) -> Unit,
+) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton({ open = true }) { Icon(Icons.Rounded.MoreVert, "Plus d'options") }
@@ -413,6 +439,24 @@ private fun EditorMoreMenu(hasInstru: Boolean, onShare: () -> Unit, onHistory: (
                 leadingIcon = { Icon(Icons.Rounded.SmartDisplay, null) },
             )
             if (hasInstru) DropdownMenuItem({ Text("Retirer l'instru") }, { open = false; onRemoveInstru() }, leadingIcon = { Icon(Icons.Rounded.MusicOff, null) })
+            if (recent.isNotEmpty()) {
+                HorizontalDivider()
+                Text(
+                    "Instrus récentes",
+                    Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                recent.forEach { (uri, label) ->
+                    DropdownMenuItem(
+                        { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        { open = false; onRecent(uri) },
+                        Modifier.widthIn(max = 280.dp),
+                        leadingIcon = { Icon(if (isYouTube(uri)) Icons.Rounded.SmartDisplay else Icons.Rounded.LibraryMusic, null) },
+                    )
+                }
+                HorizontalDivider()
+            }
             DropdownMenuItem({ Text("Historique des versions") }, { open = false; onHistory() }, leadingIcon = { Icon(Icons.Rounded.History, null) })
             DropdownMenuItem({ Text("Partager en .txt") }, { open = false; onShare() }, leadingIcon = { Icon(Icons.Rounded.Share, null) })
         }
@@ -460,6 +504,7 @@ private fun ReorderableCollectionItemScope.BlockItem(
     dragging: Boolean,
     vm: EditorViewModel,
     audio: AudioViewModel,
+    hasInstru: Boolean,
     onTyped: () -> Unit,
     rhymes: Map<String, Color>,
     syllables: List<Int>?,
@@ -486,11 +531,12 @@ private fun ReorderableCollectionItemScope.BlockItem(
         Column(Modifier.animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec()).padding(bottom = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TypeLabel(block, vm)
+                CueChip(block.cueMs, enabled = hasInstru) { audio.seekTo(it); audio.play() }
                 Spacer(Modifier.weight(1f))
                 IconButton({}, Modifier.draggableHandle(onDragStarted = { view.grab(); vm.beginDrag() })) {
                     Icon(Icons.Rounded.DragHandle, "Glisser pour déplacer le bloc", tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
                 }
-                BlockMenu(block, vm, toggle, onDelete = {
+                BlockMenu(block, vm, toggle, onCue = { view.confirm(); vm.setCue(block.id, audio.position) }.takeIf { hasInstru }, onDelete = {
                     striking = true
                     // Va au bout même si l'éditeur est quitté pendant la rature.
                     AppGraph.scope.launch(Dispatchers.Main) {
@@ -547,8 +593,39 @@ private fun TypeLabel(block: BlockEntity, vm: EditorViewModel) {
     }
 }
 
+/** Repère du bloc dans l'instru (« 0:32 ») : le toucher y fait sauter l'instru. */
 @Composable
-private fun BlockMenu(block: BlockEntity, vm: EditorViewModel, onToggle: () -> Unit, onDelete: () -> Unit, onRecord: () -> Unit) {
+private fun CueChip(cueMs: Long?, enabled: Boolean, onJump: (Long) -> Unit) {
+    val view = LocalView.current
+    val motion = MaterialTheme.motionScheme
+    // Dernière valeur : la pastille garde son temps pendant sa disparition.
+    val last = remember { longArrayOf(0) }.also { l -> cueMs?.let { l[0] = it } }[0]
+    AnimatedVisibility(
+        cueMs != null,
+        enter = scaleIn(motion.fastSpatialSpec()) + fadeIn(motion.fastEffectsSpec()),
+        exit = scaleOut(motion.fastSpatialSpec()) + fadeOut(motion.fastEffectsSpec()),
+    ) {
+        Surface(
+            { view.click(); onJump(last) },
+            enabled = enabled,
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.secondaryContainer,
+        ) {
+            Row(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.PlayArrow, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                Text(
+                    formatDuration(last),
+                    Modifier.padding(start = 4.dp).semantics { contentDescription = "Aller à ${formatDuration(last)} dans l'instru" },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BlockMenu(block: BlockEntity, vm: EditorViewModel, onToggle: () -> Unit, onCue: (() -> Unit)?, onDelete: () -> Unit, onRecord: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton({ open = true }) { Icon(Icons.Rounded.MoreVert, "Options du bloc", tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)) }
@@ -559,6 +636,8 @@ private fun BlockMenu(block: BlockEntity, vm: EditorViewModel, onToggle: () -> U
                 { open = false; if (block.collapsed) onToggle(); onRecord() },
                 leadingIcon = { Icon(Icons.Rounded.Mic, null) },
             )
+            if (onCue != null) DropdownMenuItem({ Text("Caler sur l'instru") }, { open = false; onCue() }, leadingIcon = { Icon(Icons.Rounded.Timer, null) })
+            if (block.cueMs != null) DropdownMenuItem({ Text("Retirer le repère") }, { open = false; vm.setCue(block.id, null) }, leadingIcon = { Icon(Icons.Rounded.TimerOff, null) })
             DropdownMenuItem({ Text("Dupliquer") }, { open = false; vm.duplicate(block.id) }, leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) })
             DropdownMenuItem(
                 { Text(if (block.collapsed) "Déplier" else "Replier") },

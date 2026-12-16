@@ -75,6 +75,7 @@ dependencies {
     implementation(libs.work.runtime)
     implementation(libs.documentfile)
     implementation(libs.media3.exoplayer)
+    implementation(libs.media3.session)
     implementation(libs.glance.appwidget)
     debugImplementation(libs.compose.ui.tooling)
     testImplementation(libs.junit)

@@ -2,13 +2,17 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Instru en fichier écran verrouillé (service de lecture, notification média). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
-    <!-- Instru YouTube : ouverte dans Morphe (YouTube patché) s'il est installé. -->
+    <!-- Instru YouTube : ouverte dans Morphe (YouTube patché) s'il est installé, sinon dans YouTube. -->
     <queries>
+        <package android:name="com.google.android.youtube" />
         <package android:name="app.morphe.android.youtube" />
         <package android:name="app.morphe.android.youtube.exp" />
     </queries>
@@ -48,6 +52,16 @@
                 <data android:pathSuffix=".doc" />
             </intent-filter>
         </activity>
+
+        <!-- Lecture de l'instru écran verrouillé, tant que l'éditeur est ouvert. -->
+        <service
+            android:name=".audio.InstruService"
+            android:exported="true"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+            </intent-filter>
+        </service>
 
         <!-- Statut de l'installation d'une mise à jour (PackageInstaller). -->
         <receiver

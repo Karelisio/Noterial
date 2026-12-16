@@ -85,6 +85,8 @@ class EditorViewModel(private val id: String) : ViewModel() {
     }
 
     fun setType(blockId: String, type: BlockType) = structural { it.mapBlock(blockId) { copy(type = type.name) } }
+    /** Repère de section dans l'instru (ms), null pour le retirer ; annulable. */
+    fun setCue(blockId: String, ms: Long?) = structural { it.mapBlock(blockId) { copy(cueMs = ms) } }
     fun toggleCollapsed(blockId: String) = update { it.mapBlock(blockId) { copy(collapsed = !collapsed) } }
     fun delete(blockId: String) = structural { it.copy(blocks = it.blocks.filterNot { b -> b.id == blockId }) }
 
@@ -128,7 +130,7 @@ class EditorViewModel(private val id: String) : ViewModel() {
 
     private fun restore(d: Doc?) {
         d ?: return
-        update { d.copy(text = d.text.copy(instruUri = it.text.instruUri)) } // l'instru ne fait pas partie de l'historique
+        update { d.copy(text = d.text.copy(instruUri = it.text.instruUri, bpm = it.text.bpm)) } // l'instru et son tempo ne font pas partie de l'historique
         if (title.text.toString() != d.text.title) title.setTextAndPlaceCursorAtEnd(d.text.title)
         d.blocks.forEach { b -> fields[b.id]?.takeIf { it.text.toString() != b.content }?.setTextAndPlaceCursorAtEnd(b.content) }
     }
@@ -184,6 +186,10 @@ class EditorViewModel(private val id: String) : ViewModel() {
 
     /** Attache (ou retire, si null) l'instru : content:// à lecture autorisée durablement, fichier copié dans l'appli ou lien YouTube. */
     fun setInstru(uri: String?) = update { it.copy(text = it.text.copy(instruUri = uri)) }
+
+    fun setBpm(bpm: Int) {
+        if (doc?.text?.bpm != bpm) update { it.copy(text = it.text.copy(bpm = bpm)) }
+    }
 
     /** Un mémo n'est rattaché qu'à un texte écrit en base (sinon il serait supprimé comme orphelin). */
     fun ensureSaved() {

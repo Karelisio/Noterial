@@ -31,6 +31,17 @@ fun snapSpeed(speed: Float) = ((speed * 20).roundToInt() / 20f).coerceIn(MIN_SPE
 
 fun formatSpeed(speed: Float) = String.format(Locale.FRENCH, "%.2f×", speed)
 
+const val TAP_GAP_MS = 2_000L
+private const val TAP_KEEP = 8
+
+/** Tempo tapé : appuis (ms) depuis la dernière pause de plus de 2 s, les 8 derniers, moyenne des intervalles ; null sous deux appuis. */
+fun tapTempo(taps: List<Long>): Int? {
+    val start = taps.indices.lastOrNull { it > 0 && taps[it] - taps[it - 1] > TAP_GAP_MS } ?: 0
+    val run = taps.drop(start).takeLast(TAP_KEEP)
+    if (run.size < 2) return null
+    return (60_000.0 * (run.size - 1) / (run.last() - run.first())).roundToInt()
+}
+
 /** « 1:05 », ou « 1:02:05 » au-delà d'une heure. */
 fun formatDuration(ms: Long): String {
     val s = (ms.coerceAtLeast(0) + 500) / 1000

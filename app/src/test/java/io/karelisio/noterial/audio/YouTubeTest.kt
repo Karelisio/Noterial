@@ -38,6 +38,13 @@ class YouTubeTest {
     }
 
     @Test
+    fun watchUrlAtSecond() {
+        assertEquals("https://www.youtube.com/watch?v=dQw4w9WgXcQ", youTubeWatchUrl("dQw4w9WgXcQ"))
+        assertEquals("https://www.youtube.com/watch?v=dQw4w9WgXcQ", youTubeWatchUrl("dQw4w9WgXcQ", 999))
+        assertEquals("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=32s", youTubeWatchUrl("dQw4w9WgXcQ", 32_700))
+    }
+
+    @Test
     fun linkInSharedText() {
         assertEquals("https://youtu.be/$id", youTubeLink("Écoute cette prod : https://youtu.be/$id."))
         assertEquals(

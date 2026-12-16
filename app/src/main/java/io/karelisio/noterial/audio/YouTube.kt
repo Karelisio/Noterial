@@ -4,6 +4,9 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.net.toUri
 
+/** Appli YouTube officielle, après Morphe. */
+private const val YOUTUBE_PACKAGE = "com.google.android.youtube"
+
 /** Morphe (YouTube patché, lecture en arrière-plan) ; la build expérimentale porte le suffixe `.exp`. */
 val MORPHE_PACKAGES = listOf("app.morphe.android.youtube", "app.morphe.android.youtube.exp")
 
@@ -34,10 +37,16 @@ fun youTubeLink(text: String): String? =
 
 fun hasMorphe(context: Context) = MORPHE_PACKAGES.any { runCatching { context.packageManager.getPackageInfo(it, 0) }.isSuccess }
 
-/** Ouvre la vidéo dans Morphe (au premier plan : Android ne permet pas de lancer sa lecture en arrière-plan). */
-fun openInMorphe(context: Context, link: String): Boolean {
+/** Lien de la vidéo [id] à la seconde [ms] (`&t=32s`), sans `t` au début. */
+fun youTubeWatchUrl(id: String, ms: Long = 0): String {
+    val s = ms / 1000
+    return "https://www.youtube.com/watch?v=$id" + if (s > 0) "&t=${s}s" else ""
+}
+
+/** Ouvre la vidéo à [ms] dans Morphe, sinon l'appli YouTube, sinon le navigateur (au premier plan : Android ne permet pas d'y lancer une lecture en arrière-plan). */
+fun openYouTube(context: Context, link: String, ms: Long = 0): Boolean {
     val id = youTubeId(link) ?: return false
-    val intent = Intent(Intent.ACTION_VIEW, "https://www.youtube.com/watch?v=$id".toUri())
+    val intent = Intent(Intent.ACTION_VIEW, youTubeWatchUrl(id, ms).toUri())
     // Absent : ActivityNotFoundException ; activité non exportée : SecurityException.
-    return MORPHE_PACKAGES.any { pkg -> runCatching { context.startActivity(Intent(intent).setPackage(pkg)) }.isSuccess }
+    return (MORPHE_PACKAGES + YOUTUBE_PACKAGE + null).any { pkg -> runCatching { context.startActivity(Intent(intent).setPackage(pkg)) }.isSuccess }
 }

@@ -8,6 +8,7 @@ import io.karelisio.noterial.audio.deleteOrphanMemos
 import io.karelisio.noterial.backup.Backup
 import io.karelisio.noterial.data.BackupDao
 import io.karelisio.noterial.data.MIGRATION_1_2
+import io.karelisio.noterial.data.MIGRATION_2_3
 import io.karelisio.noterial.data.NoterialDb
 import io.karelisio.noterial.data.TextDao
 import io.karelisio.noterial.rhyme.Lexique
@@ -47,7 +48,7 @@ object AppGraph {
     val writeLock = Mutex()
 
     fun init(context: Context) {
-        val db = Room.databaseBuilder(context, NoterialDb::class.java, "noterial.db").addMigrations(MIGRATION_1_2).build()
+        val db = Room.databaseBuilder(context, NoterialDb::class.java, "noterial.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
         dao = db.texts()
         backup = db.backup()
         prefs = context.getSharedPreferences("noterial", Context.MODE_PRIVATE)

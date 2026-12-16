@@ -70,6 +70,21 @@ class MarkdownCodecTest {
     }
 
     @Test
+    fun cuesAndTempo() {
+        val timed = blocks.mapIndexed { i, b -> if (i < 2) b.copy(cueMs = 32_000L * (i + 1)) else b }
+        val withBpm = text.copy(bpm = 92)
+        val md = MarkdownCodec.encode(withBpm, timed)
+        assertTrue("bpm: 92\n" in md)
+        assertTrue("## Couplet <!-- b-1 cue=32000 -->" in md)
+        assertTrue("## Refrain <!-- b-2 collapsed cue=64000 -->" in md)
+        assertEquals(withBpm to timed, MarkdownCodec.decode(md))
+        // Ancien format (1.3) : pas de repère, repli toujours lu.
+        val old = MarkdownCodec.decode("---\nid: t-1\n---\n\n## Refrain <!-- b-2 collapsed -->\nla la\n").second.single()
+        assertTrue(old.collapsed)
+        assertNull(old.cueMs)
+    }
+
+    @Test
     fun handWrittenAndCrlf() {
         val (t, b) = MarkdownCodec.decode("---\r\ntitle: Brouillon\r\n---\r\n\r\n## refrain\r\nla la\r\n")
         assertEquals("Brouillon", t.title)

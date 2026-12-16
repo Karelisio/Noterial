@@ -24,6 +24,17 @@ class AudioLogicTest {
         assertFalse(a.next(3_100).active)
     }
 
+    @Test fun tapTempoAveragesRecentTapsAndRestartsAfterPause() {
+        assertEquals(null, tapTempo(listOf(1_000)))
+        assertEquals(120, tapTempo(listOf(0, 500, 1_000, 1_500))) // 500 ms → 120 BPM
+        assertEquals(90, tapTempo(listOf(0, 660, 1_340, 2_000))) // moyenne 666,7 ms
+        // Après une pause > 2 s, on repart des nouveaux appuis ; un seul appui depuis : rien.
+        assertEquals(60, tapTempo(listOf(0, 500, 5_000, 6_000, 7_000)))
+        assertEquals(null, tapTempo(listOf(0, 500, 5_000)))
+        // Seuls les 8 derniers comptent.
+        assertEquals(120, tapTempo(listOf(0L, 1_000L, 2_000L) + (0..7).map { 2_500L + it * 500 }))
+    }
+
     @Test fun speedSnapsToFiveHundredthsWithinBounds() {
         assertEquals(1.05f, snapSpeed(1.04f), 1e-6f)
         assertEquals(0.75f, snapSpeed(0.76f), 1e-6f)

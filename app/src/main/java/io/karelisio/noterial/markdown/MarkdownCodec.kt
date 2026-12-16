@@ -10,10 +10,11 @@ import java.util.UUID
 
 /**
  * Texte ⇄ Markdown : front matter puis un titre `## Libellé <!-- id -->` par bloc.
+ * Drapeaux du bloc après l'id : `collapsed`, `cue=<ms>` (repère dans l'instru).
  * Une ligne de contenu qui commence par `##` ou `\` est préfixée par `\` pour ne pas être lue comme un titre.
  */
 object MarkdownCodec {
-    private val heading = Regex("""^## (.+?)(?: <!-- (\S+)( collapsed)? -->)?$""")
+    private val heading = Regex("""^## (.+?)(?: <!-- (\S+)((?: [a-z]+(?:=\S+)?)*) -->)?$""")
 
     fun encode(text: TextEntity, blocks: List<BlockEntity>): String = buildString {
         append("---\n")
@@ -25,11 +26,12 @@ object MarkdownCodec {
         append("created: ${Instant.ofEpochMilli(text.createdAt)}\n")
         append("updated: ${Instant.ofEpochMilli(text.updatedAt)}\n")
         text.archivedAt?.let { append("archived: ${Instant.ofEpochMilli(it)}\n") }
+        text.bpm?.let { append("bpm: $it\n") }
         if (text.colorNoteKey != null) append("colornote: ${text.colorNoteKey}\n") // garde l'anti-doublon de l'import après restauration
         if (isYouTube(text.instruUri)) append("instru: ${quote(text.instruUri!!)}\n") // un fichier (content://) ne survit pas à une restauration
         append("---\n\n")
         append(blocks.sortedBy { it.position }.joinToString("\n\n") { b ->
-            val flag = if (b.collapsed) " collapsed" else ""
+            val flag = (if (b.collapsed) " collapsed" else "") + (b.cueMs?.let { " cue=$it" } ?: "")
             "## ${blockLabel(b.type)} <!-- ${b.id}$flag -->\n" +
                 b.content.lines().joinToString("\n") { if (it.startsWith("##") || it.startsWith("\\")) "\\$it" else it }
         })
@@ -55,6 +57,7 @@ object MarkdownCodec {
             archivedAt = meta["archived"]?.let { Instant.parse(it).toEpochMilli() },
             colorNoteKey = meta["colornote"]?.takeIf { it.isNotEmpty() },
             instruUri = meta["instru"]?.takeIf(::isYouTube),
+            bpm = meta["bpm"]?.toIntOrNull(),
         )
 
         var body = lines.drop(end + 1)
@@ -62,6 +65,7 @@ object MarkdownCodec {
         val starts = body.indices.filter { heading.matches(body[it]) }
         val blocks = starts.mapIndexed { n, start ->
             val m = heading.find(body[start])!!.groupValues
+            val flags = m[3].split(' ')
             val last = n == starts.lastIndex
             var content = body.subList(start + 1, if (last) body.size else starts[n + 1])
             if (!last) content = content.dropLast(1) // ligne vide qui sépare deux blocs
@@ -71,7 +75,8 @@ object MarkdownCodec {
                 type = BlockType.entries.firstOrNull { it.label.equals(m[1].trim(), ignoreCase = true) }?.name ?: BlockType.VRAC.name,
                 position = n,
                 content = content.joinToString("\n") { if (it.startsWith("\\")) it.drop(1) else it },
-                collapsed = m[3].isNotEmpty(),
+                collapsed = "collapsed" in flags,
+                cueMs = flags.firstNotNullOfOrNull { it.removePrefix("cue=").takeIf { v -> v != it }?.toLongOrNull() },
             )
         }
         return text to blocks

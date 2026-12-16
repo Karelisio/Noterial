@@ -21,6 +21,7 @@ data class TextEntity(
     val archivedAt: Long? = null,
     val instruUri: String? = null,
     val colorNoteKey: String? = null,
+    val bpm: Int? = null, // tempo tapé
 )
 
 @Entity(
@@ -35,6 +36,7 @@ data class BlockEntity(
     val position: Int,
     val content: String = "",
     val collapsed: Boolean = false,
+    val cueMs: Long? = null, // repère de section dans l'instru
 )
 
 enum class BlockType(val label: String) { INTRO("Intro"), COUPLET("Couplet"), REFRAIN("Refrain"), PONT("Pont"), OUTRO("Outro"), VRAC("Vrac") }
@@ -48,6 +50,9 @@ data class TextFts(val textId: String, val title: String, val body: String)
 
 /** Un texte et le contenu de ses blocs mis bout à bout (pour l'extrait des cartes). */
 data class LibraryItem(@Embedded val text: TextEntity, val body: String)
+
+/** Instru utilisée par un autre texte (menu « Instrus récentes »). */
+data class RecentInstru(val uri: String, val title: String)
 
 data class TitledBlock(val title: String, val content: String)
 

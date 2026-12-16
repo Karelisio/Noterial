@@ -42,6 +42,10 @@ abstract class TextDao {
     abstract suspend fun otherBlocks(id: String): List<TitledBlock>
 
     /** Uuid ColorNote des textes déjà importés, hors corbeille : un texte supprimé peut être réimporté. */
+    /** Dernières instrus des autres textes (hors corbeille), la plus récemment modifiée d'abord. */
+    @Query("SELECT instruUri AS uri, title, MAX(updatedAt) AS lastUsed FROM texts WHERE id != :id AND deletedAt IS NULL AND instruUri IS NOT NULL GROUP BY instruUri ORDER BY lastUsed DESC LIMIT :limit")
+    abstract suspend fun recentInstrus(id: String, limit: Int): List<RecentInstru>
+
     @Query("SELECT colorNoteKey FROM texts WHERE colorNoteKey IS NOT NULL AND deletedAt IS NULL")
     abstract suspend fun colorNoteKeys(): List<String>
 
