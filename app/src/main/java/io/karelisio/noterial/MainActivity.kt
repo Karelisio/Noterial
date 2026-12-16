@@ -41,6 +41,8 @@ import io.karelisio.noterial.update.Updater
 import io.karelisio.noterial.ui.LocalNavScope
 import io.karelisio.noterial.ui.LocalSharedScope
 import io.karelisio.noterial.ui.SettingsScreen
+import io.karelisio.noterial.ui.ShareInstruScreen
+import io.karelisio.noterial.audio.youTubeLink
 import io.karelisio.noterial.ui.editor.EditorScreen
 import io.karelisio.noterial.ui.library.LibraryScreen
 import io.karelisio.noterial.ui.library.ArchiveScreen
@@ -59,6 +61,7 @@ import java.util.UUID
 @Serializable data class BackupConnect(val start: ConnectStep)
 @Serializable data class VersionHistory(val id: String)
 @Serializable data class ImportColorNote(val uri: String? = null)
+@Serializable data class ShareInstru(val source: String)
 @Serializable data object Onboarding
 @Serializable data object Permissions
 
@@ -69,16 +72,22 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val open = intent.getStringExtra(Backup.EXTRA_OPEN)
         val openText = if (savedInstanceState != null) null else intent.getStringExtra(EXTRA_TEXT) // widget
-        // Fichier reçu par Partager ou Ouvrir avec (sauvegarde ColorNote) ; pas de nouvel import à la recréation.
-        val shared = if (savedInstanceState != null) null else when (intent.action) {
-            Intent.ACTION_SEND -> IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+        // Reçu par Partager ou Ouvrir avec : lien YouTube ou fichier audio (instru), sinon sauvegarde ColorNote.
+        // Rien de nouveau à la recréation de l'activité.
+        val fresh = savedInstanceState == null
+        val stream = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+        val instru = if (!fresh || intent.action != Intent.ACTION_SEND) null else
+            intent.getStringExtra(Intent.EXTRA_TEXT)?.let(::youTubeLink)
+                ?: stream?.takeIf { intent.type?.startsWith("audio/") == true }?.toString()
+        val shared = if (!fresh || instru != null) null else when (intent.action) {
+            Intent.ACTION_SEND -> stream
             Intent.ACTION_VIEW -> intent.data
             else -> null
         }
         if (savedInstanceState == null) Updater.check(force = false)
         setContent {
             NoterialTheme {
-                NoterialNav(open, shared?.toString(), openText)
+                NoterialNav(open, shared?.toString(), openText, instru)
                 UpdateSheet()
             }
         }
@@ -86,12 +95,13 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun NoterialNav(open: String?, shared: String?, openText: String?) {
+private fun NoterialNav(open: String?, shared: String?, openText: String?, instru: String?) {
     val nav = rememberNavController()
     // Notification de sauvegarde : ouvre Réglages › Sauvegarde.
     LaunchedEffect(Unit) { if (open == Backup.OPEN_BACKUP) nav.navigate(Settings) }
     LaunchedEffect(Unit) { if (shared != null) nav.navigate(ImportColorNote(shared)) }
     LaunchedEffect(Unit) { if (openText != null) nav.navigate(Editor(openText)) }
+    LaunchedEffect(Unit) { if (instru != null) nav.navigate(ShareInstru(instru)) }
     val motion = MaterialTheme.motionScheme
     // Ignore les doubles appuis pendant une transition (l'écran courant n'est plus RESUMED).
     fun NavBackStackEntry.go(route: Any) {
@@ -131,6 +141,10 @@ private fun NoterialNav(open: String?, shared: String?, openText: String?) {
                 screen<Settings> { e ->
                     // Au retour du sélecteur de fichier, l'écran n'est pas encore RESUMED : navigation directe.
                     SettingsScreen(onBack = { e.back() }, onAbout = { e.go(About) }, onPermissions = { e.go(Permissions) }, onConnect = { e.go(BackupConnect(it)) }, onImport = { nav.navigate(ImportColorNote(it)) })
+                }
+                screen<ShareInstru> { e ->
+                    // Le texte choisi remplace l'écran de partage : le retour mène à la bibliothèque.
+                    ShareInstruScreen(e.toRoute<ShareInstru>().source, onOpen = { id -> nav.navigate(Editor(id)) { popUpTo<ShareInstru> { inclusive = true } } }, onBack = { e.back() })
                 }
                 screen<ImportColorNote> { e -> ColorNoteImportScreen(e.toRoute<ImportColorNote>().uri, onBack = { e.back() }) }
                 screen<About> { e -> AboutScreen(onBack = { e.back() }) }

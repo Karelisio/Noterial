@@ -13,6 +13,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.MoveToInbox
+import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.outlined.Vibration
 import androidx.compose.material3.Icon
@@ -80,6 +81,18 @@ fun SettingsScreen(onBack: () -> Unit, onAbout: () -> Unit, onPermissions: () ->
                 leadingContent = { Icon(Icons.Outlined.Lightbulb, null) },
                 trailingContent = { Switch(rhymeBar, null) },
             ) { Text("Suggestions de rimes au toucher") }
+            var repeats by remember { mutableStateOf(AppGraph.prefs.getBoolean(PREF_REPEATS, true)) }
+            ListItem(
+                checked = repeats,
+                onCheckedChange = { on ->
+                    view.click()
+                    repeats = on
+                    AppGraph.prefs.edit { putBoolean(PREF_REPEATS, on) }
+                },
+                supportingContent = { Text("Sous chaque bloc : mot répété en fin de vers, rime déjà utilisée dans un autre texte") },
+                leadingContent = { Icon(Icons.Outlined.Repeat, null) },
+                trailingContent = { Switch(repeats, null) },
+            ) { Text("Répétitions et rimes déjà utilisées") }
             ListItem(
                 onClick = onPermissions,
                 supportingContent = { Text("Notifications, micro, mises à jour, batterie") },

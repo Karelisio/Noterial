@@ -146,6 +146,11 @@ private fun Recorder(blockId: String, audio: AudioViewModel, onBeforeRecord: () 
                             if (withInstru) Text("Mets un casque : le micro entendrait l'instru.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         } else {
                             Text("Mémo vocal", style = MaterialTheme.typography.titleSmall)
+                            if (audio.youTube) Text(
+                                "L'instru YouTube ne joue pas pendant la prise : seule une instru en fichier audio peut accompagner un mémo.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                         if (audio.recordError) Text("Impossible d'enregistrer : le micro est peut-être déjà utilisé.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     }

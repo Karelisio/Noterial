@@ -49,6 +49,8 @@ data class TextFts(val textId: String, val title: String, val body: String)
 /** Un texte et le contenu de ses blocs mis bout à bout (pour l'extrait des cartes). */
 data class LibraryItem(@Embedded val text: TextEntity, val body: String)
 
+data class TitledBlock(val title: String, val content: String)
+
 /**
  * État de sauvegarde d'un texte : chemin et sha du blob envoyés sur GitHub, puis écrits dans la copie locale.
  * Pas de clé étrangère : la ligne survit à la suppression définitive du texte pour que son fichier soit retiré.

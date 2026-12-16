@@ -1,5 +1,6 @@
 package io.karelisio.noterial.markdown
 
+import io.karelisio.noterial.audio.isYouTube
 import io.karelisio.noterial.data.BlockEntity
 import io.karelisio.noterial.data.BlockType
 import io.karelisio.noterial.data.TextEntity
@@ -25,6 +26,7 @@ object MarkdownCodec {
         append("updated: ${Instant.ofEpochMilli(text.updatedAt)}\n")
         text.archivedAt?.let { append("archived: ${Instant.ofEpochMilli(it)}\n") }
         if (text.colorNoteKey != null) append("colornote: ${text.colorNoteKey}\n") // garde l'anti-doublon de l'import après restauration
+        if (isYouTube(text.instruUri)) append("instru: ${quote(text.instruUri!!)}\n") // un fichier (content://) ne survit pas à une restauration
         append("---\n\n")
         append(blocks.sortedBy { it.position }.joinToString("\n\n") { b ->
             val flag = if (b.collapsed) " collapsed" else ""
@@ -52,6 +54,7 @@ object MarkdownCodec {
             updatedAt = meta["updated"]?.let { Instant.parse(it).toEpochMilli() } ?: now,
             archivedAt = meta["archived"]?.let { Instant.parse(it).toEpochMilli() },
             colorNoteKey = meta["colornote"]?.takeIf { it.isNotEmpty() },
+            instruUri = meta["instru"]?.takeIf(::isYouTube),
         )
 
         var body = lines.drop(end + 1)

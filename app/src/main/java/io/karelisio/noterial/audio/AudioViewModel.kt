@@ -48,7 +48,9 @@ class AudioViewModel(app: Application, private val textId: String) : AndroidView
         arrayOf(MediaCodecAudioRenderer(app, MediaCodecSelector.DEFAULT, handler, audioListener, sink))
     }.build()
 
-    var instruUri by mutableStateOf<String?>(null)
+    var instruUri by mutableStateOf<String?>(null) // fichier audio seulement
+        private set
+    var youTube by mutableStateOf(false) // instru YouTube : ni ExoPlayer, ni mémo « avec l'instru », ni prompteur
         private set
     var instruName by mutableStateOf("")
         private set
@@ -126,7 +128,9 @@ class AudioViewModel(app: Application, private val textId: String) : AndroidView
     // ── Instru ────────────────────────────────────────────────────────────────
 
     /** Charge l'instru du texte (appelé quand le texte est chargé ou que son instru change). */
-    fun setInstru(uri: String?) {
+    fun setInstru(link: String?) {
+        youTube = isYouTube(link)
+        val uri = link.takeUnless { youTube }
         if (uri == instruUri) return
         instruUri = uri
         applyLoop(AbLoop())
@@ -171,9 +175,9 @@ class AudioViewModel(app: Application, private val textId: String) : AndroidView
         player.playbackParameters = PlaybackParameters(speed) // hauteur 1 : seule la vitesse change
     }
 
-    /** Pose A, puis B (et repart de A), puis efface. */
-    fun nextLoopStep() {
-        applyLoop(loop.next(player.currentPosition))
+    /** Pose A, puis B (et repart de A), puis efface : à la position de lecture, ou à [ms] (appui long sur la barre). */
+    fun nextLoopStep(ms: Long = player.currentPosition) {
+        applyLoop(loop.next(ms.coerceIn(0, duration)))
         loop.a?.takeIf { loop.active }?.let(::seekTo)
     }
 
@@ -194,7 +198,7 @@ class AudioViewModel(app: Application, private val textId: String) : AndroidView
     private fun displayName(uri: Uri): String = runCatching {
         getApplication<Application>().contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
             ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
-    }.getOrNull() ?: "Instru"
+    }.getOrNull() ?: uri.lastPathSegment ?: "Instru" // fichier partagé, copié dans l'appli
 
     // ── Mémos ────────────────────────────────────────────────────────────────
 

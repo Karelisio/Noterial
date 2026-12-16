@@ -1,5 +1,28 @@
 package io.karelisio.noterial.ui.editor
 
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.SmartDisplay
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import io.karelisio.noterial.audio.YouTubeBar
+import io.karelisio.noterial.audio.YouTubeMiniPlayer
+import io.karelisio.noterial.audio.isYouTube
+import io.karelisio.noterial.audio.openInMorphe
+import io.karelisio.noterial.audio.youTubeLink
+import io.karelisio.noterial.rhyme.endWords
+import io.karelisio.noterial.rhyme.repeatedEnds
+import io.karelisio.noterial.rhyme.rhymePairs
+import io.karelisio.noterial.rhyme.usedElsewhere
+import io.karelisio.noterial.ui.PREF_REPEATS
+import io.karelisio.noterial.ui.confirm
 import android.app.Application
 import android.content.ClipData
 import android.content.Context
@@ -165,6 +188,9 @@ fun EditorScreen(id: String, isNew: Boolean, onBack: () -> Unit, onHistory: () -
         vm.setInstru(uri.toString())
     }
     var prompter by rememberSaveable { mutableStateOf(false) }
+    var miniPlayer by rememberSaveable { mutableStateOf(false) }
+    var linkDialog by rememberSaveable { mutableStateOf(false) }
+    if (!isYouTube(instru)) miniPlayer = false
     val focusManager = LocalFocusManager.current
     var instruHeight by remember { mutableStateOf(0.dp) }
     val density = LocalDensity.current
@@ -194,10 +220,19 @@ fun EditorScreen(id: String, isNew: Boolean, onBack: () -> Unit, onHistory: () -
     val placed = remember { HashMap<String, Placed>() }
     val reduced = rememberReducedMotion()
     val contents = doc?.blocks?.associate { it.id to it.content }
-    LaunchedEffect(contents) {
+    // Répétitions et rimes déjà utilisées : fins de vers des autres textes, lues une fois à l'ouverture.
+    val repeatsOn = remember { AppGraph.prefs.getBoolean(PREF_REPEATS, true) }
+    val others by produceState<List<Pair<String, Set<String>>>?>(null) {
+        if (repeatsOn) value = withContext(Dispatchers.IO) {
+            AppGraph.dao.otherBlocks(id).map { it.title.ifBlank { "Sans titre" } to endWords(it.content).toSet() }.filter { it.second.size >= 2 }
+        }
+    }
+    var hints by remember { mutableStateOf<Map<String, List<Hint>>>(emptyMap()) }
+    LaunchedEffect(contents, others) {
         contents ?: return@LaunchedEffect
         delay(150) // debounce léger : on analyse quand la frappe marque une pause
         analysis = withContext(Dispatchers.Default) { RhymeEngine.analyze(contents, AppGraph.lexique.phonetizer) }
+        if (repeatsOn) hints = withContext(Dispatchers.Default) { repeatHints(contents, others.orEmpty()) }
         if (settled == null) settled = analysis.groups // chargement du texte : rien ne s'allume
     }
     // « La rime s'allume » : après une vraie pause d'écriture (pas au milieu d'un mot), chaque sonorité qui vient d'atteindre deux mots.
@@ -255,7 +290,7 @@ fun EditorScreen(id: String, isNew: Boolean, onBack: () -> Unit, onHistory: () -
                     item(key = TITLE) { TitleField(vm, onTyped) }
                     items(doc.blocks, key = { it.id }) { block ->
                         ReorderableItem(reorder, key = block.id) { dragging ->
-                            BlockItem(block, dragging, vm, audio, onTyped, colors, analysis.syllables[block.id], onWord, placed.getOrPut(block.id) { Placed() })
+                            BlockItem(block, dragging, vm, audio, onTyped, colors, analysis.syllables[block.id], onWord, placed.getOrPut(block.id) { Placed() }, hints[block.id].orEmpty())
                         }
                     }
                     if (doc.blocks.isEmpty()) item(key = "add") {
@@ -266,6 +301,7 @@ fun EditorScreen(id: String, isNew: Boolean, onBack: () -> Unit, onHistory: () -
                     }
                 }
                 RhymeWaveOverlay(wave, placed, groupColors, Modifier.fillMaxSize())
+                YouTubeMiniPlayer(instru.takeIf { miniPlayer }, onClose = { miniPlayer = false }, Modifier.padding(padding))
 
                 Column(
                     Modifier.align(Alignment.BottomCenter).padding(bottom = padding.calculateBottomPadding() + 16.dp),
@@ -281,11 +317,18 @@ fun EditorScreen(id: String, isNew: Boolean, onBack: () -> Unit, onHistory: () -
                             RhymeBar(word, onPick = { view.click(); vm.insertWord(blockId, it); barOpen = false }, onClose = { barOpen = false })
                         }
                     }
-                    if (instru != null) InstruBar(
+                    val measure = Modifier.onSizeChanged { instruHeight = with(density) { it.height.toDp() + 12.dp } }
+                    if (isYouTube(instru)) YouTubeBar(
+                        // Morphe lit en arrière-plan pendant l'écriture ; sinon, mini-lecteur intégré.
+                        onPlay = { if (!openInMorphe(context, instru!!)) miniPlayer = true },
+                        onReplace = { linkDialog = true },
+                        onRemove = { vm.setInstru(null) },
+                        measure,
+                    ) else if (instru != null) InstruBar(
                         audio,
                         onReplace = { pickInstru.launch(arrayOf("audio/*")) },
                         onRemove = { vm.setInstru(null) },
-                        Modifier.onSizeChanged { instruHeight = with(density) { it.height.toDp() + 12.dp } },
+                        measure,
                     )
                     AnimatedVisibility(
                         visible = doc != null && !typing,
@@ -314,6 +357,7 @@ fun EditorScreen(id: String, isNew: Boolean, onBack: () -> Unit, onHistory: () -
                                 onShare = { vm.doc?.let { shareTxt(context, it) } },
                                 onHistory = onHistory,
                                 onPickInstru = { pickInstru.launch(arrayOf("audio/*")) },
+                                onLinkInstru = { linkDialog = true },
                                 onRemoveInstru = { vm.setInstru(null) },
                             )
                         }
@@ -322,20 +366,26 @@ fun EditorScreen(id: String, isNew: Boolean, onBack: () -> Unit, onHistory: () -
             }
         }
         PrompterOverlay(prompter, doc?.blocks.orEmpty(), audio) { prompter = false }
+        if (linkDialog) InstruLinkDialog(onDismiss = { linkDialog = false }) { vm.setInstru(it); linkDialog = false }
     }
 }
 
 /** Actions secondaires de l'éditeur, regroupées pour garder la barre d'outils courte. */
 @Composable
-private fun EditorMoreMenu(hasInstru: Boolean, onShare: () -> Unit, onHistory: () -> Unit, onPickInstru: () -> Unit, onRemoveInstru: () -> Unit) {
+private fun EditorMoreMenu(hasInstru: Boolean, onShare: () -> Unit, onHistory: () -> Unit, onPickInstru: () -> Unit, onLinkInstru: () -> Unit, onRemoveInstru: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton({ open = true }) { Icon(Icons.Rounded.MoreVert, "Plus d'options") }
         DropdownMenu(open, { open = false }) {
             DropdownMenuItem(
-                { Text(if (hasInstru) "Remplacer l'instru" else "Ajouter une instru") },
+                { Text(if (hasInstru) "Instru : autre fichier audio" else "Instru : fichier audio") },
                 { open = false; onPickInstru() },
                 leadingIcon = { Icon(Icons.Rounded.LibraryMusic, null) },
+            )
+            DropdownMenuItem(
+                { Text(if (hasInstru) "Instru : autre lien YouTube" else "Instru : lien YouTube") },
+                { open = false; onLinkInstru() },
+                leadingIcon = { Icon(Icons.Rounded.SmartDisplay, null) },
             )
             if (hasInstru) DropdownMenuItem({ Text("Retirer l'instru") }, { open = false; onRemoveInstru() }, leadingIcon = { Icon(Icons.Rounded.MusicOff, null) })
             DropdownMenuItem({ Text("Historique des versions") }, { open = false; onHistory() }, leadingIcon = { Icon(Icons.Rounded.History, null) })
@@ -390,6 +440,7 @@ private fun ReorderableCollectionItemScope.BlockItem(
     syllables: List<Int>?,
     onWord: (String, String?) -> Unit,
     placed: Placed,
+    hints: List<Hint>,
 ) {
     var striking by remember { mutableStateOf(false) } // rature avant suppression
     val elevation by animateDpAsState(if (dragging) 8.dp else 0.dp, label = "drag")
@@ -442,6 +493,7 @@ private fun ReorderableCollectionItemScope.BlockItem(
                     placed = placed,
                     onCursor = { onWord(block.id, RhymeEngine.wordAt(field.text, it)?.let { r -> field.text.substring(r.first, r.last + 1) }) },
                 )
+                RepeatHints(hints, Modifier.padding(start = Gutter, end = 8.dp))
                 BlockMemos(block.id, audio, onBeforeRecord = vm::ensureSaved, Modifier.padding(start = Gutter, end = 8.dp))
             }
         }
@@ -570,4 +622,80 @@ private fun shareTxt(context: Context, doc: Doc) {
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     send.clipData = ClipData.newRawUri(name, uri)
     context.startActivity(Intent.createChooser(send, "Partager le texte"))
+}
+
+/** Repère sous un bloc : mot répété en fin de vers ([repeat]) ou rime déjà utilisée dans un autre texte. */
+data class Hint(val repeat: Boolean, val label: String)
+
+/** Repères de chaque bloc (id → contenu) ; [others] : titre et fins de vers de chaque bloc des autres textes. */
+private fun repeatHints(blocks: Map<String, String>, others: List<Pair<String, Set<String>>>): Map<String, List<Hint>> {
+    val ph = AppGraph.lexique.phonetizer
+    val repeated = repeatedEnds(blocks)
+    return blocks.mapValues { (_, text) ->
+        endWords(text).distinct().filter { it in repeated }.map { Hint(true, "« $it » ×${repeated[it]} en fin de vers") } +
+            usedElsewhere(rhymePairs(text) { RhymeEngine.key(ph.phon(it)) }, others).map { (pair, titles) ->
+                Hint(false, "${pair.first} / ${pair.second} · déjà dans ${titles.joinToString { "« $it »" }}")
+            }
+    }.filterValues { it.isNotEmpty() }
+}
+
+@Composable
+private fun RepeatHints(hints: List<Hint>, modifier: Modifier = Modifier) {
+    val motion = MaterialTheme.motionScheme
+    // Derniers repères : ils restent affichés pendant l'animation de sortie.
+    val shown = remember { arrayOf(hints) }.also { if (hints.isNotEmpty()) it[0] = hints }[0]
+    AnimatedVisibility(
+        hints.isNotEmpty(),
+        modifier,
+        enter = expandVertically(motion.defaultSpatialSpec()) + fadeIn(motion.defaultEffectsSpec()),
+        exit = shrinkVertically(motion.fastSpatialSpec()) + fadeOut(motion.fastEffectsSpec()),
+    ) {
+        FlowRow(
+            Modifier.fillMaxWidth().padding(top = 4.dp).animateContentSize(motion.defaultSpatialSpec()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            shown.forEach { h ->
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (h.repeat) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = if (h.repeat) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSecondaryContainer,
+                ) {
+                    Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(if (h.repeat) Icons.Rounded.Repeat else Icons.Rounded.History, null, Modifier.size(14.dp))
+                        Text(h.label, Modifier.padding(start = 4.dp), style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Saisie d'un lien YouTube pour l'instru ; validé seulement si c'en est un. */
+@Composable
+private fun InstruLinkDialog(onDismiss: () -> Unit, onDone: (String) -> Unit) {
+    var input by rememberSaveable { mutableStateOf("") }
+    val link = input.trim().let { youTubeLink(if (it.startsWith("http")) it else "https://$it") } // « youtu.be/… » tapé à la main
+    val view = LocalView.current
+    val done = { link?.let { view.confirm(); onDone(it) } }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Instru YouTube") },
+        text = {
+            OutlinedTextField(
+                input,
+                { input = it },
+                Modifier.fillMaxWidth(),
+                label = { Text("Lien YouTube") },
+                placeholder = { Text("https://youtu.be/…") },
+                supportingText = { Text(if (input.isNotBlank() && link == null) "Ce n'est pas un lien YouTube" else "youtube.com, youtu.be ou music.youtube.com") },
+                isError = input.isNotBlank() && link == null,
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { done() }),
+            )
+        },
+        confirmButton = { TextButton({ done() }, enabled = link != null) { Text("Attacher") } },
+        dismissButton = { TextButton(onDismiss) { Text("Annuler") } },
+    )
 }

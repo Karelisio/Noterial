@@ -1,7 +1,14 @@
 package io.karelisio.noterial.audio
 
+import android.view.View
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
 import io.karelisio.noterial.ui.click
+import io.karelisio.noterial.ui.confirm
+import io.karelisio.noterial.ui.reject
 import io.karelisio.noterial.ui.tick
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
@@ -121,7 +128,7 @@ fun InstruBar(audio: AudioViewModel, onReplace: () -> Unit, onRemove: () -> Unit
                         Text("Boucle", Modifier.padding(start = 6.dp))
                     }
                     val loop = audio.loop
-                    FilledTonalButton({ audio.nextLoopStep() }, enabled = audio.ready) {
+                    FilledTonalButton({ loopStep(audio, view) }, enabled = audio.ready) {
                         Icon(if (loop.active) Icons.Rounded.Close else Icons.Rounded.SwapHoriz, null, Modifier.size(18.dp))
                         Text(
                             when {
@@ -135,6 +142,12 @@ fun InstruBar(audio: AudioViewModel, onReplace: () -> Unit, onRemove: () -> Unit
                     Spacer(Modifier.weight(1f))
                     InstruMenu(onReplace, onRemove)
                 }
+                if (!audio.loop.active) Text(
+                    "Appui long sur la barre : poser A puis B",
+                    Modifier.padding(start = 12.dp, top = 4.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Row(Modifier.padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.Speed, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     Slider(
@@ -152,7 +165,7 @@ fun InstruBar(audio: AudioViewModel, onReplace: () -> Unit, onRemove: () -> Unit
 }
 
 @Composable
-private fun InstruMenu(onReplace: () -> Unit, onRemove: () -> Unit) {
+internal fun InstruMenu(onReplace: () -> Unit, onRemove: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton({ open = true }) { Icon(Icons.Rounded.MoreVert, "Options de l'instru") }
@@ -163,36 +176,76 @@ private fun InstruMenu(onReplace: () -> Unit, onRemove: () -> Unit) {
     }
 }
 
-/** Barre de progression de l'instru, avec la boucle A-B ; toucher ou glisser pour se déplacer. */
+/** Pose l'étape suivante de la boucle A-B, avec son retour haptique (B trop près de A : refus). */
+private fun loopStep(audio: AudioViewModel, view: View, ms: Long? = null) {
+    val before = audio.loop
+    if (ms == null) audio.nextLoopStep() else audio.nextLoopStep(ms)
+    val after = audio.loop
+    when {
+        after == before -> view.reject()
+        after.active -> view.confirm()
+        after.a != null -> view.click()
+        else -> view.tick()
+    }
+}
+
+/** Barre de progression de l'instru, avec la boucle A-B : toucher ou glisser pour se déplacer, appui long pour poser A puis B. */
 @Composable
 private fun InstruTrack(audio: AudioViewModel) {
+    val view = LocalView.current
     val duration = audio.duration.coerceAtLeast(1)
     val active = MaterialTheme.colorScheme.primary
     val inactive = MaterialTheme.colorScheme.surfaceVariant
     val range = MaterialTheme.colorScheme.tertiary
-    fun seek(x: Float, width: Int) = audio.seekTo((x / width).coerceIn(0f, 1f).times(duration).toLong())
+    val loop = audio.loop
+    // Repères : apparition à ressort, disparition en fondu à leur dernière place.
+    val spec = if (rememberReducedMotion()) snap() else MaterialTheme.motionScheme.fastSpatialSpec<Float>()
+    val aShow by animateFloatAsState(if (loop.a != null) 1f else 0f, spec, label = "repère A")
+    val bShow by animateFloatAsState(if (loop.b != null) 1f else 0f, spec, label = "repère B")
+    val lastA = remember { longArrayOf(0) }.also { last -> loop.a?.let { last[0] = it } }
+    val lastB = remember { longArrayOf(0) }.also { last -> loop.b?.let { last[0] = it } }
+    val labels = rememberTextMeasurer()
+    val labelStyle = MaterialTheme.typography.labelSmall.copy(color = range)
+    val labelSpace = 12.dp * aShow.coerceIn(0f, 1f)
+    fun at(x: Float, width: Int) = (x / width).coerceIn(0f, 1f).times(duration).toLong()
     Canvas(
-        Modifier.fillMaxWidth().height(24.dp)
-            .pointerInput(duration) { detectTapGestures { seek(it.x, size.width) } }
-            .pointerInput(duration) { detectHorizontalDragGestures { change, _ -> seek(change.position.x, size.width) } }
+        Modifier.fillMaxWidth().height(24.dp + labelSpace)
+            .pointerInput(duration) {
+                detectTapGestures(
+                    onTap = { audio.seekTo(at(it.x, size.width)) },
+                    onLongPress = { if (audio.ready) loopStep(audio, view, at(it.x, size.width)) },
+                )
+            }
+            .pointerInput(duration) { detectHorizontalDragGestures { change, _ -> audio.seekTo(at(change.position.x, size.width)) } }
             .semantics {
                 contentDescription = "Position dans l'instru"
                 progressBarRangeInfo = ProgressBarRangeInfo(audio.position.toFloat(), 0f..duration.toFloat())
                 setProgress { audio.seekTo(it.toLong()); true }
             },
     ) {
-        val y = size.height / 2
+        val y = size.height - 12.dp.toPx()
         val h = 4.dp.toPx()
         val x = size.width * (audio.position.toFloat() / duration).coerceIn(0f, 1f)
         drawLine(inactive, Offset(0f, y), Offset(size.width, y), h, StrokeCap.Round)
         drawLine(active, Offset(0f, y), Offset(x, y), h, StrokeCap.Round)
-        // Boucle A-B : plage teintée, repères A et B.
-        val loop = audio.loop
-        loop.a?.let { a ->
-            val ax = size.width * a / duration
-            val bx = loop.b?.let { size.width * it / duration }
-            if (bx != null) drawRoundRect(range.copy(alpha = 0.3f), Offset(ax, y - 8.dp.toPx()), Size(bx - ax, 16.dp.toPx()), CornerRadius(4.dp.toPx()))
-            listOfNotNull(ax, bx).forEach { mx -> drawLine(range, Offset(mx, y - 9.dp.toPx()), Offset(mx, y + 9.dp.toPx()), 2.dp.toPx(), StrokeCap.Round) }
+        val ax = size.width * lastA[0] / duration
+        val bx = size.width * lastB[0] / duration
+        if (bShow > 0f) {
+            drawRoundRect(range.copy(alpha = 0.3f * bShow.coerceIn(0f, 1f)), Offset(ax, y - 8.dp.toPx()), Size(bx - ax, 16.dp.toPx()), CornerRadius(4.dp.toPx()))
+        }
+        listOf(Triple("A", ax, aShow), Triple("B", bx, bShow)).forEach { (name, mx, show) ->
+            if (show <= 0f) return@forEach
+            val half = 9.dp.toPx() * show
+            drawLine(range, Offset(mx, y - half), Offset(mx, y + half), 2.dp.toPx(), StrokeCap.Round)
+            val text = labels.measure(name, labelStyle)
+            drawText(
+                text,
+                topLeft = Offset(
+                    (mx - text.size.width / 2f).coerceIn(0f, size.width - text.size.width),
+                    y - 9.dp.toPx() - text.size.height,
+                ),
+                alpha = show.coerceIn(0f, 1f),
+            )
         }
         drawCircle(active, 6.dp.toPx(), Offset(x, y))
     }

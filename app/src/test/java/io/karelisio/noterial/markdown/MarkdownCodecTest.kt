@@ -3,6 +3,9 @@ package io.karelisio.noterial.markdown
 import io.karelisio.noterial.data.BlockEntity
 import io.karelisio.noterial.data.TextEntity
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MarkdownCodecTest {
@@ -53,6 +56,17 @@ class MarkdownCodecTest {
             """.trimIndent(),
             md,
         )
+    }
+
+    @Test
+    fun youTubeInstru() {
+        val yt = text.copy(instruUri = "https://youtu.be/dQw4w9WgXcQ?si=abc")
+        val md = MarkdownCodec.encode(yt, blocks)
+        assertTrue("instru: \"https://youtu.be/dQw4w9WgXcQ?si=abc\"" in md)
+        assertEquals(yt, MarkdownCodec.decode(md).first)
+        // Un fichier local n'est pas écrit ; un lien qui n'est pas YouTube n'est pas relu.
+        assertFalse("instru:" in MarkdownCodec.encode(text.copy(instruUri = "content://media/audio/42"), blocks))
+        assertNull(MarkdownCodec.decode(md.replace("youtu.be/dQw4w9WgXcQ", "example.com/x")).first.instruUri)
     }
 
     @Test

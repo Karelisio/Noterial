@@ -58,7 +58,7 @@ class EditorViewModel(private val id: String) : ViewModel() {
             doc = loaded ?: Doc(TextEntity(id = id, createdAt = now, updatedAt = now), listOf(newBlock(BlockType.COUPLET)))
             saved = doc
             title.setTextAndPlaceCursorAtEnd(doc!!.text.title)
-            if (loaded == null) focusBlock = TITLE
+            if (loaded == null || loaded.isEmpty) focusBlock = TITLE // aussi un texte créé par Partager, avec son instru
         }
     }
 
@@ -170,11 +170,11 @@ class EditorViewModel(private val id: String) : ViewModel() {
         }
     }
 
-    // Texte quitté vide : on le supprime (rien à mettre à la corbeille).
+    // Texte quitté vide, sans mémo ni instru : on le supprime (rien à mettre à la corbeille).
     override fun onCleared() {
         AppGraph.scope.launch {
             AppGraph.writeLock.withLock {
-                if (doc?.isEmpty == true && memoDir(id).list().isNullOrEmpty()) {
+                if (doc?.isEmpty == true && doc?.text?.instruUri == null && memoDir(id).list().isNullOrEmpty()) {
                     discarded = true
                     dao.hardDelete(id)
                 }
@@ -182,7 +182,7 @@ class EditorViewModel(private val id: String) : ViewModel() {
         }
     }
 
-    /** Attache (ou retire, si null) l'instru : un content:// dont la lecture est déjà autorisée durablement. */
+    /** Attache (ou retire, si null) l'instru : content:// à lecture autorisée durablement, fichier copié dans l'appli ou lien YouTube. */
     fun setInstru(uri: String?) = update { it.copy(text = it.text.copy(instruUri = uri)) }
 
     /** Un mémo n'est rattaché qu'à un texte écrit en base (sinon il serait supprimé comme orphelin). */

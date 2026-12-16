@@ -7,6 +7,12 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
+    <!-- Instru YouTube : ouverte dans Morphe (YouTube patché) s'il est installé. -->
+    <queries>
+        <package android:name="app.morphe.android.youtube" />
+        <package android:name="app.morphe.android.youtube.exp" />
+    </queries>
+
     <application
         android:name=".NoterialApp"
         android:allowBackup="false"
