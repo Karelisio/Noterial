@@ -37,8 +37,8 @@ abstract class TextDao {
     @Query("SELECT * FROM blocks WHERE textId = :id ORDER BY position")
     abstract suspend fun blocks(id: String): List<BlockEntity>
 
-    /** Uuid ColorNote des textes déjà importés (corbeille comprise). */
-    @Query("SELECT colorNoteKey FROM texts WHERE colorNoteKey IS NOT NULL")
+    /** Uuid ColorNote des textes déjà importés, hors corbeille : un texte supprimé peut être réimporté. */
+    @Query("SELECT colorNoteKey FROM texts WHERE colorNoteKey IS NOT NULL AND deletedAt IS NULL")
     abstract suspend fun colorNoteKeys(): List<String>
 
     @Update

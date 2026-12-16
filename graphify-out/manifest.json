@@ -12,8 +12,8 @@
     "semantic_hash": ""
   },
   "app/src/main/java/io/karelisio/noterial/MainActivity.kt": {
-    "mtime": 1797409466.3402364,
-    "seen": 1797409704.2369008,
+    "mtime": 1797409790.361154,
+    "seen": 1797410732.7798026,
     "ast_hash": "d709c4596bfb240f93b9c457f95f8b38",
     "semantic_hash": ""
   },
@@ -60,32 +60,32 @@
     "semantic_hash": ""
   },
   "app/src/main/java/io/karelisio/noterial/NoterialApp.kt": {
-    "mtime": 1797409435.8411212,
-    "seen": 1797409704.2369032,
+    "mtime": 1797409790.361154,
+    "seen": 1797410732.779805,
     "ast_hash": "12c376cfa06add888002638ba5bc50b5",
     "semantic_hash": ""
   },
   "app/src/main/java/io/karelisio/noterial/data/Entities.kt": {
-    "mtime": 1797409432.7275016,
-    "seen": 1797409704.236919,
+    "mtime": 1797409790.361154,
+    "seen": 1797410732.779821,
     "ast_hash": "d21c5bbae7bd9ad237bb6f0397c890b8",
     "semantic_hash": ""
   },
   "app/src/main/java/io/karelisio/noterial/data/NoterialDb.kt": {
-    "mtime": 1797409432.7279608,
-    "seen": 1797409704.2369204,
+    "mtime": 1797409790.361154,
+    "seen": 1797410732.779822,
     "ast_hash": "f347c375a7dac3ad4eaef7233e774f6f",
     "semantic_hash": ""
   },
   "app/src/main/java/io/karelisio/noterial/data/TextDao.kt": {
-    "mtime": 1797409432.7288904,
-    "seen": 1797409704.2369213,
-    "ast_hash": "39410ec0287144ae10a78199d8f9a9ae",
+    "mtime": 1797410527.038951,
+    "seen": 1797410732.779823,
+    "ast_hash": "987b08a7a5a0b9c001b4134ecfa72897",
     "semantic_hash": ""
   },
   "app/src/main/java/io/karelisio/noterial/markdown/MarkdownCodec.kt": {
-    "mtime": 1797409432.7292218,
-    "seen": 1797409704.2369242,
+    "mtime": 1797409790.361154,
+    "seen": 1797410732.7798266,
     "ast_hash": "852a1eaae20bab1b943e3bdf2aec5562",
     "semantic_hash": ""
   },
@@ -108,8 +108,8 @@
     "semantic_hash": ""
   },
   "app/src/main/java/io/karelisio/noterial/ui/editor/EditorViewModel.kt": {
-    "mtime": 1797409440.5147808,
-    "seen": 1797409704.2369363,
+    "mtime": 1797409790.361154,
+    "seen": 1797410732.7798395,
     "ast_hash": "1d1f91e221f62909dc0a10423ecf6fe9",
     "semantic_hash": ""
   },
@@ -120,20 +120,20 @@
     "semantic_hash": ""
   },
   "app/src/main/java/io/karelisio/noterial/ui/library/LibraryScreen.kt": {
-    "mtime": 1797409466.3399775,
-    "seen": 1797409704.2369425,
+    "mtime": 1797409790.36651,
+    "seen": 1797410732.7798457,
     "ast_hash": "faa642ac2abc7dbce6881ccf15b1b776",
     "semantic_hash": ""
   },
   "app/src/main/java/io/karelisio/noterial/ui/library/LibraryViewModel.kt": {
-    "mtime": 1797409432.7301948,
-    "seen": 1797409704.236944,
+    "mtime": 1797409790.36651,
+    "seen": 1797410732.779847,
     "ast_hash": "99dc8f079d1a4f534386f94a1f58645d",
     "semantic_hash": ""
   },
   "app/src/main/java/io/karelisio/noterial/ui/library/TrashScreen.kt": {
-    "mtime": 1797409432.730432,
-    "seen": 1797409704.236945,
+    "mtime": 1797409790.36651,
+    "seen": 1797410732.7798479,
     "ast_hash": "8d309cf27e685e794d3e73b0f474fe20",
     "semantic_hash": ""
   },
@@ -150,8 +150,8 @@
     "semantic_hash": ""
   },
   "app/src/test/java/io/karelisio/noterial/markdown/MarkdownCodecTest.kt": {
-    "mtime": 1797409470.79772,
-    "seen": 1797409704.2369568,
+    "mtime": 1797409790.36651,
+    "seen": 1797410732.7798848,
     "ast_hash": "cb3760f95c29b03c615b09b812769e9b",
     "semantic_hash": ""
   },
@@ -372,8 +372,8 @@
     "semantic_hash": ""
   },
   "app/src/main/java/io/karelisio/noterial/ui/library/ArchiveScreen.kt": {
-    "mtime": 1797409453.9226086,
-    "seen": 1797409704.2369413,
+    "mtime": 1797409790.361154,
+    "seen": 1797410732.779844,
     "ast_hash": "fa624d9a9114aa975d9b204180e053d7",
     "semantic_hash": ""
   }
