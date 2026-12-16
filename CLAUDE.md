@@ -16,7 +16,7 @@ Noterial : carnet Android natif pour écrire des textes de rap en français (Kot
 ./gradlew assembleDebug                         # APK de debug
 ./gradlew assembleRelease lint testDebugUnitTest # ce que fait la CI
 ```
-Release : modifier `VERSION` (X.Y.Z) et pousser sur `main`. Le workflow `.github/workflows/android-release.yml` construit l'APK signé, crée le tag `vX.Y.Z` et la Release si le tag n'existe pas. `versionCode` = `GITHUB_RUN_NUMBER`.
+Release : dans la branche, modifier `VERSION` (X.Y.Z) et ajouter la section `## X.Y.Z` de `CHANGELOG.md` (notes de la Release), ouvrir la PR, attendre le vert, fusionner. Le workflow `.github/workflows/android-release.yml` : sur PR, build/lint/tests et APK signé gardé 14 jours (artefact `apk-<git rev-parse HEAD^{tree}>`) ; sur `main`, si le tag `vX.Y.Z` manque, publie cet APK tel quel (run réussi du même dépôt, même signature que la dernière release) sans relancer Gradle, ou refait le build complet si aucun artefact ne correspond au tree. `versionCode` = `GITHUB_RUN_NUMBER` du run qui a construit l'APK.
 Signature : variables `NOTERIAL_KEYSTORE`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` (secrets du dépôt en CI).
 
 ## Architecture (`app/src/main/java/io/karelisio/noterial`)

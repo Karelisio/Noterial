@@ -1,14 +1,17 @@
 name: Android Release
 
-# Push sur main : si le tag vX.Y.Z (fichier VERSION) n'existe pas, APK signé + tag + Release.
-# Sinon (ou sur une autre branche) : build de vérification seulement.
+# Pull request : tests, lint et APK signé ; s'il est vert, l'APK est gardé 14 jours sous le nom apk-<tree git testé>.
+# Push sur main : si le tag vX.Y.Z (fichier VERSION) manque, publie l'APK déjà validé par la PR (même tree, sans Gradle),
+# ou, faute d'artefact (main a avancé, artefact expiré, push direct), refait le build complet et publie.
 on:
+  pull_request:
   push:
-    branches: ['**']
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: write
+  actions: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -16,50 +19,110 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
     steps:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
 
+      - name: Version et empreinte
+        id: v
+        run: |
+          V="$(tr -d '[:space:]' < VERSION)"
+          TREE="$(git rev-parse 'HEAD^{tree}')"
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "tree=$TREE" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_REF" = "refs/heads/main" ] && ! git rev-parse -q --verify "refs/tags/v$V" >/dev/null; then
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Seul l'artefact d'un run réussi de ce workflow, venu de ce dépôt (pas d'un fork), est accepté.
+      - name: APK déjà validé
+        id: found
+        if: github.ref == 'refs/heads/main'
+        env:
+          TREE: ${{ steps.v.outputs.tree }}
+        run: |
+          WF="$(gh api "repos/$REPO/actions/runs/$GITHUB_RUN_ID" --jq .workflow_id)"
+          for RUN in $(gh api "repos/$REPO/actions/artifacts?name=apk-$TREE&per_page=100" \
+              --jq '.artifacts[] | select(.expired | not) | select(.workflow_run.head_repository_id == .workflow_run.repository_id) | .workflow_run.id'); do
+            OK="$(gh api "repos/$REPO/actions/runs/$RUN" --jq "select(.conclusion == \"success\" and .workflow_id == $WF and .head_repository.id == .repository.id) | .id")"
+            if [ -n "$OK" ]; then echo "run=$RUN" >> "$GITHUB_OUTPUT"; echo "APK du run $RUN (tree $TREE)"; exit 0; fi
+          done
+          echo "Aucun APK validé pour le tree $TREE : build complet"
+
+      # ── Build (PR, ou main sans artefact) ──────────────────────────────────
+
       - uses: actions/setup-java@v5
+        if: steps.found.outputs.run == ''
         with:
           distribution: temurin
           java-version: 21
 
       - uses: gradle/actions/setup-gradle@v5
-
-      - name: Version
-        id: v
-        run: |
-          V="$(tr -d '[:space:]' < VERSION)"
-          echo "version=$V" >> "$GITHUB_OUTPUT"
-          if [ "$GITHUB_REF" = "refs/heads/main" ] && ! git rev-parse -q --verify "refs/tags/v$V" >/dev/null; then
-            echo "release=true" >> "$GITHUB_OUTPUT"
-          fi
+        if: steps.found.outputs.run == ''
 
       - name: Keystore
+        if: steps.found.outputs.run == '' && env.KEYSTORE != ''
         env:
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-        if: env.KEYSTORE != ''
         run: |
           echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.keystore"
           echo "NOTERIAL_KEYSTORE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
 
       - name: Build, lint, tests
+        if: steps.found.outputs.run == ''
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./gradlew assembleRelease lint testDebugUnitTest --console=plain
+        run: |
+          ./gradlew assembleRelease lint testDebugUnitTest --console=plain
+          cp app/build/outputs/apk/release/app-release.apk "noterial-${{ steps.v.outputs.version }}.apk"
+
+      # Sans keystore, l'APK « release » est signé en debug : pas d'artefact.
+      - name: Garder l'APK validé
+        if: github.event_name == 'pull_request' && env.NOTERIAL_KEYSTORE != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: apk-${{ steps.v.outputs.tree }}
+          path: noterial-${{ steps.v.outputs.version }}.apk
+          retention-days: 14
+          if-no-files-found: error
+
+      # ── Publication ────────────────────────────────────────────────────────
+
+      - name: Récupérer l'APK de la PR
+        if: steps.v.outputs.release == 'true' && steps.found.outputs.run != ''
+        env:
+          RUN: ${{ steps.found.outputs.run }}
+          TREE: ${{ steps.v.outputs.tree }}
+          V: ${{ steps.v.outputs.version }}
+        run: |
+          gh run download "$RUN" --repo "$REPO" --name "apk-$TREE" --dir pr
+          mv "$(ls pr/*.apk | head -1)" "noterial-$V.apk"
+          # Même signature que la dernière release : un APK signé autrement ne part pas.
+          SIGNER="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner"
+          gh release download --repo "$REPO" --pattern '*.apk' --dir prev
+          cert() { "$SIGNER" verify --print-certs "$1" | grep 'SHA-256 digest' | sort; }
+          NEW="$(cert "noterial-$V.apk")"
+          OLD="$(cert "$(ls prev/*.apk | head -1)")"
+          test -n "$NEW" && [ "$NEW" = "$OLD" ] || { echo "Signature différente de la dernière release"; exit 1; }
 
       - name: Release
         if: steps.v.outputs.release == 'true'
         env:
-          GH_TOKEN: ${{ github.token }}
           V: ${{ steps.v.outputs.version }}
         run: |
-          test -n "$NOTERIAL_KEYSTORE" || { echo "Keystore absent : pas de release non signée"; exit 1; }
-          cp app/build/outputs/apk/release/app-release.apk "noterial-$V.apk"
-          PREV="$(git describe --tags --abbrev=0 2>/dev/null || true)"
-          git log --no-merges --pretty='- %s' ${PREV:+$PREV..}HEAD > notes.md
+          if [ -z "${{ steps.found.outputs.run }}" ]; then
+            test -n "$NOTERIAL_KEYSTORE" || { echo "Keystore absent : pas de release non signée"; exit 1; }
+          fi
+          # Notes : la section « ## X.Y.Z » de CHANGELOG.md, sinon les commits depuis le dernier tag.
+          awk -v v="$V" '/^## /{p = ($2 == v); next} p' CHANGELOG.md > notes.md 2>/dev/null || true
+          if ! grep -q '[^[:space:]]' notes.md; then
+            PREV="$(git describe --tags --abbrev=0 2>/dev/null || true)"
+            git log --no-merges --pretty='- %s' ${PREV:+$PREV..}HEAD > notes.md
+          fi
           gh release create "v$V" "noterial-$V.apk" --target "$GITHUB_SHA" --title "Noterial $V" --notes-file notes.md
