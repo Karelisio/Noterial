@@ -336,11 +336,7 @@ object Backup {
 
         // 2. Arbre du commit : un chemin → une entrée (contenu, blob existant ou suppression).
         val entries = LinkedHashMap<String, JSONObject>()
-        fun put(path: String, sha: String?, content: String? = null) {
-            entries[path] = JSONObject().put("path", path).put("mode", "100644").put("type", "blob").apply {
-                if (content != null) put("content", content) else put("sha", sha ?: JSONObject.NULL)
-            }
-        }
+        fun put(path: String, sha: String?, content: String? = null) { entries[path] = GitHub.treeEntry(path, sha, content) }
         val done = mutableListOf<suspend () -> Unit>()
         for (item in items()) {
             val p = plan(item, remote)

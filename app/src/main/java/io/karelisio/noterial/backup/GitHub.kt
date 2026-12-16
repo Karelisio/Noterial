@@ -67,7 +67,8 @@ class GitHub(private val token: String) {
             else "Le jeton n'a pas le droit d'écrire dans ce dépôt (Contents › Read and write)."
             404 -> "Dépôt introuvable, ou le jeton n'y a pas accès."
             409 -> "Le dépôt est vide."
-            else -> "GitHub a répondu $code${if (msg.isNotEmpty()) " : $msg" else ""}."
+            // GitHub recopie parfois tout le contenu envoyé dans son message : première ligne, tronquée.
+            else -> "GitHub a répondu $code${if (msg.isNotEmpty()) " : ${msg.lineSequence().first().take(120)}" else ""}."
         }
     }
 
@@ -77,6 +78,11 @@ class GitHub(private val token: String) {
             enc("Mes textes Noterial (sauvegarde)")
         val NEW_TOKEN_URL = "https://github.com/settings/personal-access-tokens/new?name=Noterial&description=" +
             enc("Sauvegarde des textes Noterial") + "&expires_in=366&contents=write"
+
+        /** Entrée d'arbre Git Data : contenu, blob existant, ou suppression (sha null). */
+        fun treeEntry(path: String, sha: String?, content: String?): JSONObject =
+            JSONObject().put("path", path).put("mode", "100644").put("type", "blob")
+                .put(if (content != null) "content" else "sha", content ?: sha ?: JSONObject.NULL)
 
         private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
     }

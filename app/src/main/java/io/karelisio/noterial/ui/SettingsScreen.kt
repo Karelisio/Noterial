@@ -11,6 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.MoveToInbox
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.outlined.Vibration
@@ -67,6 +68,18 @@ fun SettingsScreen(onBack: () -> Unit, onAbout: () -> Unit, onPermissions: () ->
                 leadingContent = { Icon(Icons.Outlined.Vibration, null) },
                 trailingContent = { Switch(haptics, null) },
             ) { Text("Vibrations de l'interface") }
+            var rhymeBar by remember { mutableStateOf(AppGraph.prefs.getBoolean(PREF_RHYME_BAR, true)) }
+            ListItem(
+                checked = rhymeBar,
+                onCheckedChange = { on ->
+                    view.click()
+                    rhymeBar = on
+                    AppGraph.prefs.edit { putBoolean(PREF_RHYME_BAR, on) }
+                },
+                supportingContent = { Text("Toucher un mot ouvre un bandeau de rimes") },
+                leadingContent = { Icon(Icons.Outlined.Lightbulb, null) },
+                trailingContent = { Switch(rhymeBar, null) },
+            ) { Text("Suggestions de rimes au toucher") }
             ListItem(
                 onClick = onPermissions,
                 supportingContent = { Text("Notifications, micro, mises à jour, batterie") },
