@@ -11,17 +11,20 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 abstract class TextDao {
     // Jointure sur l'index plein texte : il contient déjà le corps concaténé dans l'ordre des blocs.
-    @Query("SELECT t.*, f.body AS body FROM text_fts f JOIN texts t ON t.id = f.textId WHERE t.deletedAt IS NULL")
+    @Query("SELECT t.*, f.body AS body FROM text_fts f JOIN texts t ON t.id = f.textId WHERE t.deletedAt IS NULL AND t.archivedAt IS NULL")
     abstract fun observeLibrary(): Flow<List<LibraryItem>>
 
     @Query("SELECT t.*, f.body AS body FROM text_fts f JOIN texts t ON t.id = f.textId WHERE t.deletedAt IS NOT NULL ORDER BY t.deletedAt DESC")
     abstract fun observeTrash(): Flow<List<LibraryItem>>
 
+    @Query("SELECT t.*, f.body AS body FROM text_fts f JOIN texts t ON t.id = f.textId WHERE t.deletedAt IS NULL AND t.archivedAt IS NOT NULL ORDER BY t.archivedAt DESC")
+    abstract fun observeArchive(): Flow<List<LibraryItem>>
+
     /** Derniers textes modifiés (widget). */
-    @Query("SELECT t.*, f.body AS body FROM text_fts f JOIN texts t ON t.id = f.textId WHERE t.deletedAt IS NULL ORDER BY t.updatedAt DESC LIMIT :limit")
+    @Query("SELECT t.*, f.body AS body FROM text_fts f JOIN texts t ON t.id = f.textId WHERE t.deletedAt IS NULL AND t.archivedAt IS NULL ORDER BY t.updatedAt DESC LIMIT :limit")
     abstract fun observeRecent(limit: Int): Flow<List<LibraryItem>>
 
-    @Query("SELECT DISTINCT folder FROM texts WHERE deletedAt IS NULL AND folder != '' ORDER BY folder COLLATE NOCASE")
+    @Query("SELECT DISTINCT folder FROM texts WHERE deletedAt IS NULL AND archivedAt IS NULL AND folder != '' ORDER BY folder COLLATE NOCASE")
     abstract fun observeFolders(): Flow<List<String>>
 
     /** [match] : requête FTS déjà préparée (voir [ftsQuery]). */

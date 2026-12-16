@@ -54,6 +54,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Folder
@@ -142,7 +143,7 @@ import kotlinx.coroutines.launch
 private val CardShape = RoundedCornerShape(24.dp)
 
 @Composable
-fun LibraryScreen(onOpen: (String) -> Unit, onNew: () -> Unit, onTrash: () -> Unit, onSettings: () -> Unit) {
+fun LibraryScreen(onOpen: (String) -> Unit, onNew: () -> Unit, onTrash: () -> Unit, onArchive: () -> Unit, onSettings: () -> Unit) {
     val vm = viewModel { LibraryViewModel() }
     val texts by vm.texts.collectAsStateWithLifecycle()
     val folders by vm.folders.collectAsStateWithLifecycle()
@@ -198,6 +199,18 @@ fun LibraryScreen(onOpen: (String) -> Unit, onNew: () -> Unit, onTrash: () -> Un
         }
     }
 
+    // Archiver : ts garde l'état d'avant, le réécrire suffit à annuler.
+    fun archive(ts: List<TextEntity>) {
+        view.click()
+        selected = emptySet()
+        val now = System.currentTimeMillis()
+        vm.update(ts.map { it.copy(archivedAt = now) })
+        scope.launch {
+            val message = if (ts.size == 1) "Texte archivé" else "${ts.size} textes archivés"
+            if (snackbar.showSnackbar(message, "Annuler", withDismissAction = true) == SnackbarResult.ActionPerformed) vm.update(ts)
+        }
+    }
+
     // Le dossier ou la couleur filtrés ont disparu (leur dernier texte a changé) : retour à « Tous ».
     LaunchedEffect(folders) { if (folder != null && folder !in folders) vm.folder.value = null }
     LaunchedEffect(texts) { if (texts != null && colorFilter != null && colorFilter !in colors) vm.colorFilter.value = null }
@@ -224,13 +237,14 @@ fun LibraryScreen(onOpen: (String) -> Unit, onNew: () -> Unit, onTrash: () -> Un
                     },
                     onMove = { moving = chosen },
                     onColor = { coloring = true },
+                    onArchive = { archive(chosen) },
                     onTrash = { trash(chosen) },
                 ) else TopAppBar(
                     title = { Text("Noterial", fontWeight = FontWeight.Black) },
                     actions = {
                         SaveStatusChip(SaveStatus.SAVED)
                         SortMenu(vm)
-                        OverflowMenu(onTrash, onSettings)
+                        OverflowMenu(onArchive, onTrash, onSettings)
                     },
                     scrollBehavior = appBar,
                 )
@@ -342,6 +356,7 @@ private fun SelectionBar(
     onPin: () -> Unit,
     onMove: () -> Unit,
     onColor: () -> Unit,
+    onArchive: () -> Unit,
     onTrash: () -> Unit,
 ) {
     val held = remember { intArrayOf(count) } // garde le nombre pendant le fondu de sortie (count passe à 0)
@@ -367,6 +382,7 @@ private fun SelectionBar(
             IconButton(onPin) { Icon(if (allPinned) Icons.Outlined.PushPin else Icons.Rounded.PushPin, if (allPinned) "Désépingler" else "Épingler") }
             IconButton(onMove) { Icon(Icons.Outlined.Folder, "Déplacer dans un dossier") }
             IconButton(onColor) { Icon(Icons.Outlined.Palette, "Couleur") }
+            IconButton(onArchive) { Icon(Icons.Outlined.Archive, "Archiver") }
             IconButton(onTrash) { Icon(Icons.Outlined.DeleteOutline, "Mettre à la corbeille") }
         },
         colors = TopAppBarDefaults.topAppBarColors(
@@ -407,11 +423,12 @@ private fun SortMenu(vm: LibraryViewModel) {
 }
 
 @Composable
-private fun OverflowMenu(onTrash: () -> Unit, onSettings: () -> Unit) {
+private fun OverflowMenu(onArchive: () -> Unit, onTrash: () -> Unit, onSettings: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton({ open = true }) { Icon(Icons.Rounded.MoreVert, "Plus d'options") }
         DropdownMenu(open, { open = false }) {
+            DropdownMenuItem({ Text("Archives") }, { open = false; onArchive() }, leadingIcon = { Icon(Icons.Outlined.Archive, null) })
             DropdownMenuItem({ Text("Corbeille") }, { open = false; onTrash() }, leadingIcon = { Icon(Icons.Outlined.DeleteOutline, null) })
             DropdownMenuItem({ Text("Réglages") }, { open = false; onSettings() }, leadingIcon = { Icon(Icons.Outlined.Settings, null) })
         }

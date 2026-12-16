@@ -43,6 +43,7 @@ import io.karelisio.noterial.ui.LocalSharedScope
 import io.karelisio.noterial.ui.SettingsScreen
 import io.karelisio.noterial.ui.editor.EditorScreen
 import io.karelisio.noterial.ui.library.LibraryScreen
+import io.karelisio.noterial.ui.library.ArchiveScreen
 import io.karelisio.noterial.ui.library.TrashScreen
 import io.karelisio.noterial.ui.theme.NoterialTheme
 import io.karelisio.noterial.widget.EXTRA_TEXT
@@ -52,6 +53,7 @@ import java.util.UUID
 @Serializable data object Library
 @Serializable data class Editor(val id: String, val isNew: Boolean = false)
 @Serializable data object Trash
+@Serializable data object Archive
 @Serializable data object Settings
 @Serializable data object About
 @Serializable data class BackupConnect(val start: ConnectStep)
@@ -116,6 +118,7 @@ private fun NoterialNav(open: String?, shared: String?, openText: String?) {
                         onOpen = { e.go(Editor(it)) },
                         onNew = { e.go(Editor(UUID.randomUUID().toString(), isNew = true)) },
                         onTrash = { e.go(Trash) },
+                        onArchive = { e.go(Archive) },
                         onSettings = { e.go(Settings) },
                     )
                 }
@@ -124,6 +127,7 @@ private fun NoterialNav(open: String?, shared: String?, openText: String?) {
                     EditorScreen(route.id, route.isNew, onBack = { e.back() }, onHistory = { e.go(VersionHistory(route.id)) })
                 }
                 screen<Trash> { e -> TrashScreen(onBack = { e.back() }) }
+                screen<Archive> { e -> ArchiveScreen(onOpen = { e.go(Editor(it)) }, onBack = { e.back() }) }
                 screen<Settings> { e ->
                     // Au retour du sélecteur de fichier, l'écran n'est pas encore RESUMED : navigation directe.
                     SettingsScreen(onBack = { e.back() }, onAbout = { e.go(About) }, onPermissions = { e.go(Permissions) }, onConnect = { e.go(BackupConnect(it)) }, onImport = { nav.navigate(ImportColorNote(it)) })

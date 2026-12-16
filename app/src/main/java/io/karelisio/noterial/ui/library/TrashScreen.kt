@@ -110,7 +110,7 @@ fun TrashScreen(onBack: () -> Unit) {
                         TextButton({ confirmDelete = item }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
                             Text("Supprimer")
                         }
-                        TextButton({ AppGraph.scope.launch { dao.update(item.text.copy(deletedAt = null, updatedAt = System.currentTimeMillis())) } }) {
+                        TextButton({ AppGraph.scope.launch { dao.update(item.text.copy(deletedAt = null)) } }) {
                             Icon(Icons.Rounded.Restore, null, Modifier.size(18.dp))
                             Text("Restaurer", Modifier.padding(start = 6.dp))
                         }

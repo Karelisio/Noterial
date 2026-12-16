@@ -18,6 +18,7 @@ data class TextEntity(
     val createdAt: Long,
     val updatedAt: Long,
     val deletedAt: Long? = null,
+    val archivedAt: Long? = null,
     val instruUri: String? = null,
     val colorNoteKey: String? = null,
 )

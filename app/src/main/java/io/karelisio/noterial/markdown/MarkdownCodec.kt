@@ -23,6 +23,7 @@ object MarkdownCodec {
         append("pinned: ${text.pinned}\n")
         append("created: ${Instant.ofEpochMilli(text.createdAt)}\n")
         append("updated: ${Instant.ofEpochMilli(text.updatedAt)}\n")
+        text.archivedAt?.let { append("archived: ${Instant.ofEpochMilli(it)}\n") }
         if (text.colorNoteKey != null) append("colornote: ${text.colorNoteKey}\n") // garde l'anti-doublon de l'import après restauration
         append("---\n\n")
         append(blocks.sortedBy { it.position }.joinToString("\n\n") { b ->
@@ -49,6 +50,7 @@ object MarkdownCodec {
             pinned = meta["pinned"] == "true",
             createdAt = meta["created"]?.let { Instant.parse(it).toEpochMilli() } ?: now,
             updatedAt = meta["updated"]?.let { Instant.parse(it).toEpochMilli() } ?: now,
+            archivedAt = meta["archived"]?.let { Instant.parse(it).toEpochMilli() },
             colorNoteKey = meta["colornote"]?.takeIf { it.isNotEmpty() },
         )
 

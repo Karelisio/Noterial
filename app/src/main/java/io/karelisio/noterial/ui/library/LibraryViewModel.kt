@@ -56,17 +56,15 @@ class LibraryViewModel : ViewModel() {
         AppGraph.prefs.edit { putString("sort", s.name) }
     }
 
+    /** Ranger (dossier, couleur, épingle, archives) ne compte pas comme une modification : updatedAt inchangé. */
     fun update(texts: List<TextEntity>) {
-        AppGraph.scope.launch {
-            val now = System.currentTimeMillis()
-            texts.forEach { dao.update(it.copy(updatedAt = now)) }
-        }
+        AppGraph.scope.launch { texts.forEach { dao.update(it) } }
     }
 
     /** Corbeille après [delayMs] (le temps de la rature), même si l'écran est quitté entre-temps. */
     fun trash(texts: List<TextEntity>, delayMs: Long) = AppGraph.scope.launch {
         delay(delayMs)
         val now = System.currentTimeMillis()
-        texts.forEach { dao.update(it.copy(deletedAt = now, updatedAt = now)) }
+        texts.forEach { dao.update(it.copy(deletedAt = now)) }
     }
 }

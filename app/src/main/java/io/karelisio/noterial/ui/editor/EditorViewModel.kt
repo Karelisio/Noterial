@@ -156,7 +156,9 @@ class EditorViewModel(private val id: String) : ViewModel() {
                 val d = doc ?: return@withLock
                 if (discarded || d === saved) return@withLock
                 val now = System.currentTimeMillis()
-                dao.save(d.text.copy(updatedAt = now), d.blocks)
+                // Seule l'écriture compte comme modification (pas le repli d'un bloc ni l'instru).
+                val touched = saved?.let { it.text.title != d.text.title || it.blocks.map(::writing) != d.blocks.map(::writing) } ?: true
+                dao.save(if (touched) d.text.copy(updatedAt = now) else d.text, d.blocks)
                 // Historique : l'état d'avant cette écriture, au plus une version toutes les 5 min d'édition.
                 val before = saved
                 if (before != null && !before.isEmpty && now - versionCheckedAt >= VERSION_GAP_MS) {
@@ -200,6 +202,8 @@ class EditorViewModel(private val id: String) : ViewModel() {
         val first = doc?.blocks?.firstOrNull()
         if (first == null) addAfter(null) else focusBlock = first.id
     }
+
+    private fun writing(b: BlockEntity) = Triple(b.id, b.type, b.content)
 
     private fun newBlock(type: BlockType) = BlockEntity(UUID.randomUUID().toString(), id, type.name, 0)
 
