@@ -165,11 +165,12 @@ fun InstruBar(audio: AudioViewModel, onReplace: () -> Unit, onRemove: () -> Unit
 }
 
 @Composable
-internal fun InstruMenu(onReplace: () -> Unit, onRemove: () -> Unit) {
+internal fun InstruMenu(onReplace: () -> Unit, onRemove: () -> Unit, onMorphe: (() -> Unit)? = null) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton({ open = true }) { Icon(Icons.Rounded.MoreVert, "Options de l'instru") }
         DropdownMenu(open, { open = false }) {
+            if (onMorphe != null) DropdownMenuItem({ Text("Ouvrir dans Morphe") }, { open = false; onMorphe() })
             DropdownMenuItem({ Text("Remplacer l'instru") }, { open = false; onReplace() })
             DropdownMenuItem({ Text("Retirer l'instru") }, { open = false; onRemove() })
         }

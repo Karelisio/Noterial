@@ -69,9 +69,9 @@ import kotlin.math.roundToInt
 /** Origine https du lecteur intégré : sans elle, YouTube refuse la lecture (erreur 152/153). */
 private const val ORIGIN = "https://io.karelisio.noterial"
 
-/** Bandeau de l'instru YouTube, à la place du lecteur de fichier : ▶ ouvre Morphe ou le mini-lecteur. */
+/** Bandeau de l'instru YouTube, à la place du lecteur de fichier : ▶ ouvre le mini-lecteur ; Morphe en option ([onMorphe]). */
 @Composable
-fun YouTubeBar(onPlay: () -> Unit, onReplace: () -> Unit, onRemove: () -> Unit, modifier: Modifier = Modifier) {
+fun YouTubeBar(onPlay: () -> Unit, onReplace: () -> Unit, onRemove: () -> Unit, onMorphe: (() -> Unit)?, modifier: Modifier = Modifier) {
     val view = LocalView.current
     val press = remember { MutableInteractionSource() }
     val pressed by press.collectIsPressedAsState()
@@ -93,13 +93,8 @@ fun YouTubeBar(onPlay: () -> Unit, onReplace: () -> Unit, onRemove: () -> Unit, 
             ) { Icon(Icons.Rounded.PlayArrow, "Lecture", tint = MaterialTheme.colorScheme.onPrimary) }
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Text("Instru YouTube", style = MaterialTheme.typography.labelLarge)
-                Text(
-                    "S'ouvre dans Morphe, sinon dans le mini-lecteur",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
-            InstruMenu(onReplace, onRemove)
+            InstruMenu(onReplace, onRemove, onMorphe)
         }
     }
 }
@@ -128,7 +123,7 @@ fun YouTubeMiniPlayer(link: String?, onClose: () -> Unit, modifier: Modifier = M
 private fun MiniPlayer(id: String, onClose: () -> Unit) {
     val view = LocalView.current
     val density = LocalDensity.current
-    var small by rememberSaveable { mutableStateOf(false) }
+    var small by rememberSaveable { mutableStateOf(true) } // vignette d'abord : le texte reste visible
     var offset by remember { mutableStateOf(Offset.Zero) }
     var size by remember { mutableStateOf(IntSize.Zero) }
     val width by animateDpAsState(if (small) 168.dp else 304.dp, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "taille du lecteur")

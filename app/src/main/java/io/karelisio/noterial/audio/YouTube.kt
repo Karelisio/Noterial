@@ -32,7 +32,9 @@ fun isYouTube(uri: String?) = uri != null && youTubeId(uri) != null
 fun youTubeLink(text: String): String? =
     URL.findAll(text).map { it.value.trimEnd('.', ',', ';', ':', '!', '?', ')', ']', '»', '"', '\'') }.firstOrNull { youTubeId(it) != null }
 
-/** Ouvre la vidéo dans Morphe ; faux si Morphe n'est pas installé (ou refuse le lien). */
+fun hasMorphe(context: Context) = MORPHE_PACKAGES.any { runCatching { context.packageManager.getPackageInfo(it, 0) }.isSuccess }
+
+/** Ouvre la vidéo dans Morphe (au premier plan : Android ne permet pas de lancer sa lecture en arrière-plan). */
 fun openInMorphe(context: Context, link: String): Boolean {
     val id = youTubeId(link) ?: return false
     val intent = Intent(Intent.ACTION_VIEW, "https://www.youtube.com/watch?v=$id".toUri())

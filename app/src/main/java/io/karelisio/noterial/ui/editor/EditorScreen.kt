@@ -1,6 +1,11 @@
 package io.karelisio.noterial.ui.editor
 
 import androidx.compose.animation.expandVertically
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.isImeVisible
+import io.karelisio.noterial.audio.BeatButton
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.size
@@ -15,6 +20,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import io.karelisio.noterial.audio.YouTubeBar
 import io.karelisio.noterial.audio.YouTubeMiniPlayer
 import io.karelisio.noterial.audio.isYouTube
+import io.karelisio.noterial.audio.hasMorphe
 import io.karelisio.noterial.audio.openInMorphe
 import io.karelisio.noterial.audio.youTubeLink
 import io.karelisio.noterial.rhyme.endWords
@@ -170,6 +176,7 @@ private val LyricsSize = 20.sp
 private val LyricsLineHeight = 32.sp
 private const val PREF_RHYMES = "surligner_rimes"
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun EditorScreen(id: String, isNew: Boolean, onBack: () -> Unit, onHistory: () -> Unit) {
     val vm = viewModel { EditorViewModel(id) }
@@ -190,6 +197,8 @@ fun EditorScreen(id: String, isNew: Boolean, onBack: () -> Unit, onHistory: () -
     var prompter by rememberSaveable { mutableStateOf(false) }
     var miniPlayer by rememberSaveable { mutableStateOf(false) }
     var linkDialog by rememberSaveable { mutableStateOf(false) }
+    val keyboard = WindowInsets.isImeVisible
+    val showInstruBar = instru != null && !keyboard
     if (!isYouTube(instru)) miniPlayer = false
     val focusManager = LocalFocusManager.current
     var instruHeight by remember { mutableStateOf(0.dp) }
@@ -284,7 +293,7 @@ fun EditorScreen(id: String, isNew: Boolean, onBack: () -> Unit, onHistory: () -
                         start = padding.calculateStartPadding(dir) + 20.dp,
                         end = padding.calculateEndPadding(dir) + 20.dp,
                         top = padding.calculateTopPadding(),
-                        bottom = padding.calculateBottomPadding() + 112.dp + barSpace + if (instru != null) instruHeight else 0.dp,
+                        bottom = padding.calculateBottomPadding() + 112.dp + barSpace + if (showInstruBar) instruHeight else 0.dp,
                     ),
                 ) {
                     item(key = TITLE) { TitleField(vm, onTyped) }
@@ -317,19 +326,27 @@ fun EditorScreen(id: String, isNew: Boolean, onBack: () -> Unit, onHistory: () -
                             RhymeBar(word, onPick = { view.click(); vm.insertWord(blockId, it); barOpen = false }, onClose = { barOpen = false })
                         }
                     }
-                    val measure = Modifier.onSizeChanged { instruHeight = with(density) { it.height.toDp() + 12.dp } }
-                    if (isYouTube(instru)) YouTubeBar(
-                        // Morphe lit en arrière-plan pendant l'écriture ; sinon, mini-lecteur intégré.
-                        onPlay = { if (!openInMorphe(context, instru!!)) miniPlayer = true },
-                        onReplace = { linkDialog = true },
-                        onRemove = { vm.setInstru(null) },
-                        measure,
-                    ) else if (instru != null) InstruBar(
-                        audio,
-                        onReplace = { pickInstru.launch(arrayOf("audio/*")) },
-                        onRemove = { vm.setInstru(null) },
-                        measure,
-                    )
+                    // Clavier ouvert : le bandeau s'efface, l'instru se lance depuis la barre d'outils.
+                    AnimatedVisibility(
+                        visible = showInstruBar,
+                        enter = expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) + fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
+                        exit = shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
+                    ) {
+                        val measure = Modifier.onSizeChanged { instruHeight = with(density) { it.height.toDp() + 12.dp } }
+                        if (isYouTube(instru)) YouTubeBar(
+                            // Mini-lecteur intégré : Noterial reste à l'écran. Morphe (plein écran) seulement depuis le menu.
+                            onPlay = { miniPlayer = true },
+                            onReplace = { linkDialog = true },
+                            onRemove = { vm.setInstru(null) },
+                            onMorphe = { openInMorphe(context, instru!!); Unit }.takeIf { remember { hasMorphe(context) } },
+                            modifier = measure,
+                        ) else if (instru != null) InstruBar(
+                            audio,
+                            onReplace = { pickInstru.launch(arrayOf("audio/*")) },
+                            onRemove = { vm.setInstru(null) },
+                            measure,
+                        )
+                    }
                     AnimatedVisibility(
                         visible = doc != null && !typing,
                         enter = slideInVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { it } + fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
@@ -349,6 +366,14 @@ fun EditorScreen(id: String, isNew: Boolean, onBack: () -> Unit, onHistory: () -
                                 { on -> view.click(); highlight = on; AppGraph.prefs.edit { putBoolean(PREF_RHYMES, on) } },
                                 colors = IconButtonDefaults.iconToggleButtonVibrantColors(),
                             ) { Icon(Icons.Rounded.Highlight, "Surligner les rimes") }
+                            AnimatedVisibility(
+                                visible = instru != null && keyboard,
+                                enter = expandHorizontally(MaterialTheme.motionScheme.defaultSpatialSpec()) + fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
+                                exit = shrinkHorizontally(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
+                            ) {
+                                if (isYouTube(instru)) IconButton({ view.click(); miniPlayer = true }) { Icon(Icons.Rounded.SmartDisplay, "Ouvrir le mini-lecteur YouTube") }
+                                else BeatButton(audio, Modifier.padding(horizontal = 4.dp), size = 40.dp)
+                            }
                             IconButton({ focusManager.clearFocus(); prompter = true }, enabled = doc?.blocks?.any { it.content.isNotBlank() } == true) {
                                 Icon(Icons.Rounded.Slideshow, "Mode prompteur")
                             }
