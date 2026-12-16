@@ -12,6 +12,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.SmartDisplay
+import androidx.compose.material.icons.rounded.CenterFocusStrong
+import androidx.compose.material.icons.rounded.CloseFullscreen
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.TimerOff
@@ -186,6 +192,7 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
 private val LyricsSize = 20.sp
 private val LyricsLineHeight = 32.sp
 private const val PREF_RHYMES = "surligner_rimes"
+private const val PREF_PURE = "mode_pur"
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -208,7 +215,9 @@ fun EditorScreen(id: String, isNew: Boolean, onBack: () -> Unit, onHistory: () -
     var prompter by rememberSaveable { mutableStateOf(false) }
     var linkDialog by rememberSaveable { mutableStateOf(false) }
     val keyboard = WindowInsets.isImeVisible
-    val showInstruBar = instru != null && !keyboard
+    // Mode pur : le texte seul, sans barres, en-têtes ni aides.
+    var pure by remember { mutableStateOf(AppGraph.prefs.getBoolean(PREF_PURE, false)) }
+    val showInstruBar = instru != null && !keyboard && !pure
     val focusManager = LocalFocusManager.current
     var instruHeight by remember { mutableStateOf(0.dp) }
     val density = LocalDensity.current
@@ -267,16 +276,22 @@ fun EditorScreen(id: String, isNew: Boolean, onBack: () -> Unit, onHistory: () -
         delay(600)
         val fresh = RhymeEngine.newRhymes(before, analysis.groups)
         settled = analysis.groups
-        if (fresh.isNotEmpty() && !reduced && highlight) wave = RhymeWave(fresh) // surlignage coupé : pas de vague
+        if (fresh.isNotEmpty() && !reduced && highlight && !pure) wave = RhymeWave(fresh) // surlignage coupé : pas de vague
     }
     val groupColors = rhymeColors(analysis.groups)
-    val colors = if (highlight) groupColors else emptyMap()
+    val colors = if (highlight && !pure) groupColors else emptyMap()
     val onWord: (String, String?) -> Unit = { blockId, word ->
         if (word != null) tapped = blockId to word
         barOpen = word != null && AppGraph.prefs.getBoolean(PREF_RHYME_BAR, true) // lu au toucher : suit le réglage
     }
     val onTyped: () -> Unit = { keystrokes++; barOpen = false }
     val view = LocalView.current
+    val setPure = { on: Boolean ->
+        view.click()
+        pure = on
+        AppGraph.prefs.edit { putBoolean(PREF_PURE, on) }
+    }
+    BackHandler(enabled = pure) { setPure(false) } // retour : quitte d'abord le mode pur
     val barSpace by animateDpAsState(if (barOpen) 68.dp else 0.dp, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "bandeau")
 
     LaunchedEffect(vm.focusBlock) {
@@ -294,12 +309,18 @@ fun EditorScreen(id: String, isNew: Boolean, onBack: () -> Unit, onHistory: () -
             containerColor = background,
             contentWindowInsets = WindowInsets.safeDrawing, // inclut le clavier
             topBar = {
-                TopAppBar(
-                    title = {},
-                    navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Retour") } },
-                    actions = { SaveStatusChip(backup.status) },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = background),
-                )
+                AnimatedVisibility(
+                    !pure,
+                    enter = expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) + fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
+                    exit = shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
+                ) {
+                    TopAppBar(
+                        title = {},
+                        navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Retour") } },
+                        actions = { SaveStatusChip(backup.status) },
+                        colors = TopAppBarDefaults.topAppBarColors(containerColor = background),
+                    )
+                }
             },
         ) { padding ->
             Box(Modifier.fillMaxSize()) {
@@ -310,13 +331,13 @@ fun EditorScreen(id: String, isNew: Boolean, onBack: () -> Unit, onHistory: () -
                         start = padding.calculateStartPadding(dir) + 20.dp,
                         end = padding.calculateEndPadding(dir) + 20.dp,
                         top = padding.calculateTopPadding(),
-                        bottom = padding.calculateBottomPadding() + 112.dp + barSpace + if (showInstruBar) instruHeight else 0.dp,
+                        bottom = padding.calculateBottomPadding() + if (pure) 24.dp else 112.dp + barSpace + if (showInstruBar) instruHeight else 0.dp,
                     ),
                 ) {
                     item(key = TITLE) { TitleField(vm, onTyped) }
                     items(doc.blocks, key = { it.id }) { block ->
                         ReorderableItem(reorder, key = block.id) { dragging ->
-                            BlockItem(block, dragging, vm, audio, instru != null, onTyped, colors, analysis.syllables[block.id], onWord, placed.getOrPut(block.id) { Placed() }, hints[block.id].orEmpty())
+                            BlockItem(block, dragging, vm, audio, instru != null, pure, onTyped, colors, analysis.syllables[block.id], onWord, placed.getOrPut(block.id) { Placed() }, hints[block.id].orEmpty())
                         }
                     }
                     if (doc.blocks.isEmpty()) item(key = "add") {
@@ -335,7 +356,7 @@ fun EditorScreen(id: String, isNew: Boolean, onBack: () -> Unit, onHistory: () -
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     AnimatedVisibility(
-                        visible = barOpen,
+                        visible = barOpen && !pure,
                         enter = slideInVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { it / 2 } + fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
                         exit = slideOutVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it / 2 } + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
                     ) {
@@ -364,7 +385,7 @@ fun EditorScreen(id: String, isNew: Boolean, onBack: () -> Unit, onHistory: () -
                         )
                     }
                     AnimatedVisibility(
-                        visible = doc != null && !typing,
+                        visible = doc != null && !typing && !pure,
                         enter = slideInVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { it } + fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
                         exit = slideOutVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it } + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
                     ) {
@@ -396,6 +417,7 @@ fun EditorScreen(id: String, isNew: Boolean, onBack: () -> Unit, onHistory: () -
                                 hasInstru = instru != null,
                                 onShare = { vm.doc?.let { shareTxt(context, it) } },
                                 onHistory = onHistory,
+                                onPure = { setPure(true) },
                                 onPickInstru = { pickInstru.launch(arrayOf("audio/*")) },
                                 onLinkInstru = { linkDialog = true },
                                 onRemoveInstru = { vm.setInstru(null) },
@@ -405,6 +427,17 @@ fun EditorScreen(id: String, isNew: Boolean, onBack: () -> Unit, onHistory: () -
                         }
                     }
                 }
+            }
+        }
+        // Sortie du mode pur : un bouton discret en haut à droite.
+        AnimatedVisibility(
+            pure,
+            Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.End)).padding(4.dp),
+            enter = scaleIn(MaterialTheme.motionScheme.defaultSpatialSpec()) + fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
+            exit = scaleOut(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
+        ) {
+            IconButton({ setPure(false) }) {
+                Icon(Icons.Rounded.CloseFullscreen, "Quitter le mode pur", tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
             }
         }
         PrompterOverlay(prompter, doc?.blocks.orEmpty(), audio) { prompter = false }
@@ -418,6 +451,7 @@ private fun EditorMoreMenu(
     hasInstru: Boolean,
     onShare: () -> Unit,
     onHistory: () -> Unit,
+    onPure: () -> Unit,
     onPickInstru: () -> Unit,
     onLinkInstru: () -> Unit,
     onRemoveInstru: () -> Unit,
@@ -457,6 +491,7 @@ private fun EditorMoreMenu(
                 }
                 HorizontalDivider()
             }
+            DropdownMenuItem({ Text("Mode pur") }, { open = false; onPure() }, leadingIcon = { Icon(Icons.Rounded.CenterFocusStrong, null) })
             DropdownMenuItem({ Text("Historique des versions") }, { open = false; onHistory() }, leadingIcon = { Icon(Icons.Rounded.History, null) })
             DropdownMenuItem({ Text("Partager en .txt") }, { open = false; onShare() }, leadingIcon = { Icon(Icons.Rounded.Share, null) })
         }
@@ -505,6 +540,7 @@ private fun ReorderableCollectionItemScope.BlockItem(
     vm: EditorViewModel,
     audio: AudioViewModel,
     hasInstru: Boolean,
+    pure: Boolean,
     onTyped: () -> Unit,
     rhymes: Map<String, Color>,
     syllables: List<Int>?,
@@ -529,7 +565,11 @@ private fun ReorderableCollectionItemScope.BlockItem(
         shadowElevation = elevation,
     ) {
         Column(Modifier.animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec()).padding(bottom = 8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            AnimatedVisibility(
+                !pure,
+                enter = expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) + fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
+                exit = shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
+            ) { Row(verticalAlignment = Alignment.CenterVertically) {
                 TypeLabel(block, vm)
                 CueChip(block.cueMs, enabled = hasInstru) { audio.seekTo(it); audio.play() }
                 Spacer(Modifier.weight(1f))
@@ -544,11 +584,11 @@ private fun ReorderableCollectionItemScope.BlockItem(
                         vm.delete(block.id)
                     }
                 }) { audio.recorderBlock = block.id }
-            }
+            } }
             if (block.collapsed) {
                 Text(
                     block.content.lineSequence().firstOrNull { it.isNotBlank() } ?: "…",
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Déplier", onClick = toggle).padding(start = Gutter, end = 8.dp),
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Déplier", onClick = toggle).padding(start = if (pure) 0.dp else Gutter, end = 8.dp),
                     style = lyricsStyle().copy(color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -561,11 +601,14 @@ private fun ReorderableCollectionItemScope.BlockItem(
                     Modifier.padding(end = 8.dp).focusRequester(focus),
                     rhymes = rhymes,
                     syllables = syllables,
+                    gutter = !pure,
                     placed = placed,
                     onCursor = { onWord(block.id, RhymeEngine.wordAt(field.text, it)?.let { r -> field.text.substring(r.first, r.last + 1) }) },
                 )
-                RepeatHints(hints, Modifier.padding(start = Gutter, end = 8.dp))
-                BlockMemos(block.id, audio, onBeforeRecord = vm::ensureSaved, Modifier.padding(start = Gutter, end = 8.dp))
+                if (!pure) RepeatHints(hints, Modifier.padding(start = Gutter, end = 8.dp))
+                if (!pure || audio.recorderBlock == block.id) { // prise en cours : toujours visible
+                    BlockMemos(block.id, audio, onBeforeRecord = vm::ensureSaved, Modifier.padding(start = Gutter, end = 8.dp))
+                }
             }
         }
     }
@@ -673,6 +716,7 @@ fun BlockField(
     textStyle: TextStyle = lyricsStyle(),
     rhymes: Map<String, Color> = emptyMap(),
     syllables: List<Int>? = null,
+    gutter: Boolean = true,
     placed: Placed? = null,
     onCursor: (Int) -> Unit = {},
 ) {
@@ -703,7 +747,11 @@ fun BlockField(
         onTextLayout = { layout = it().also { l -> placed?.layout = l } },
         decorator = { inner ->
             Row {
-                SyllableGutter(syllables, layout)
+                AnimatedVisibility(
+                    gutter,
+                    enter = expandHorizontally(MaterialTheme.motionScheme.defaultSpatialSpec()) + fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
+                    exit = shrinkHorizontally(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
+                ) { SyllableGutter(syllables, layout) }
                 Box(Modifier.weight(1f).rhymeHighlights(layout, rhymes, textStyle.fontSize).onGloballyPositioned { placed?.coords = it }) {
                     if (state.text.isEmpty()) Text("Écris ici…", style = textStyle, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
                     inner()

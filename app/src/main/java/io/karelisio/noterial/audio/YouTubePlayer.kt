@@ -156,11 +156,12 @@ private fun MiniPlayer(id: String, audio: AudioViewModel) {
                 .offset { (if (dragging) offset else clamp(offset)).let { IntOffset(it.x.roundToInt(), it.y.roundToInt()) } }
                 .onSizeChanged { size = it }
                 .graphicsLayer { alpha = 1f - 0.7f * over.coerceIn(0f, 1f) },
-            shape = RoundedCornerShape(corner),
+            shape = RoundedCornerShape(corner.coerceAtLeast(0.dp)),
             color = MaterialTheme.colorScheme.surfaceContainerHighest,
             shadowElevation = 8.dp,
         ) {
-            Column(Modifier.width(width).padding(inset)) {
+            // Le ressort Expressive dépasse sa cible : bornes à 0 (une marge négative fait planter).
+            Column(Modifier.width(width.coerceAtLeast(0.dp)).padding(inset.coerceAtLeast(0.dp))) {
                 AnimatedVisibility(
                     !small,
                     enter = expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) + fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
@@ -183,7 +184,7 @@ private fun MiniPlayer(id: String, audio: AudioViewModel) {
                         IconButton({ view.click(); audio.closeYouTube() }, Modifier.size(40.dp)) { Icon(Icons.Rounded.Close, "Fermer le lecteur") }
                     }
                 }
-                Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape((corner - inset).coerceAtLeast(0.dp)))) {
+                Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape((corner - inset.coerceAtLeast(0.dp)).coerceAtLeast(0.dp)))) {
                     AndroidView(
                         factory = { context -> playerView(context, id).also(audio::attachYouTube) },
                         modifier = Modifier.fillMaxSize(),

@@ -6,8 +6,8 @@
     "semantic_hash": ""
   },
   "app/build.gradle.kts": {
-    "mtime": 1797415674.128435,
-    "seen": 1797415678.8350701,
+    "mtime": 1797416035.5443125,
+    "seen": 1797419960.31234,
     "ast_hash": "38c4d8e7ee507337462f1ac8e4ef15d0",
     "semantic_hash": ""
   },
@@ -60,32 +60,32 @@
     "semantic_hash": ""
   },
   "app/src/main/java/io/karelisio/noterial/NoterialApp.kt": {
-    "mtime": 1797415674.128435,
-    "seen": 1797415678.8350756,
+    "mtime": 1797416035.5443125,
+    "seen": 1797419960.312345,
     "ast_hash": "5a6db5d40995deb8bd225176f5c0af65",
     "semantic_hash": ""
   },
   "app/src/main/java/io/karelisio/noterial/data/Entities.kt": {
-    "mtime": 1797415674.128435,
-    "seen": 1797415678.835096,
+    "mtime": 1797416035.5481815,
+    "seen": 1797419960.3123653,
     "ast_hash": "ec6ea6ffb2d12c93b4ab32e8f89213e3",
     "semantic_hash": ""
   },
   "app/src/main/java/io/karelisio/noterial/data/NoterialDb.kt": {
-    "mtime": 1797415674.128435,
-    "seen": 1797415678.8350968,
+    "mtime": 1797416035.5483985,
+    "seen": 1797419960.312366,
     "ast_hash": "344b37c1c5e52a6b6a5e9a154adc5ad1",
     "semantic_hash": ""
   },
   "app/src/main/java/io/karelisio/noterial/data/TextDao.kt": {
-    "mtime": 1797415674.1319306,
-    "seen": 1797415678.8350976,
+    "mtime": 1797416035.5484674,
+    "seen": 1797419960.3123672,
     "ast_hash": "1a8a4d1f67249e9055491de4bd54c7ff",
     "semantic_hash": ""
   },
   "app/src/main/java/io/karelisio/noterial/markdown/MarkdownCodec.kt": {
-    "mtime": 1797415674.1319306,
-    "seen": 1797415678.8351007,
+    "mtime": 1797416035.54855,
+    "seen": 1797419960.3123705,
     "ast_hash": "4723a9882f7467c7081db61f15889efa",
     "semantic_hash": ""
   },
@@ -102,14 +102,14 @@
     "semantic_hash": ""
   },
   "app/src/main/java/io/karelisio/noterial/ui/editor/EditorScreen.kt": {
-    "mtime": 1797415674.1319306,
-    "seen": 1797415678.8351138,
-    "ast_hash": "d517f98b73869c66dec303c32e760664",
+    "mtime": 1797419995.8599746,
+    "seen": 1797420121.132741,
+    "ast_hash": "f38b566c7d8271455a0dfc12ad5f07e4",
     "semantic_hash": ""
   },
   "app/src/main/java/io/karelisio/noterial/ui/editor/EditorViewModel.kt": {
-    "mtime": 1797415674.1319306,
-    "seen": 1797415678.8351145,
+    "mtime": 1797416035.5489845,
+    "seen": 1797419960.3123848,
     "ast_hash": "764c729226c620922497419b622fabb8",
     "semantic_hash": ""
   },
@@ -150,8 +150,8 @@
     "semantic_hash": ""
   },
   "app/src/test/java/io/karelisio/noterial/markdown/MarkdownCodecTest.kt": {
-    "mtime": 1797415674.1319306,
-    "seen": 1797415678.8351355,
+    "mtime": 1797416035.5491314,
+    "seen": 1797419960.3124058,
     "ast_hash": "a44bcf5b4c063f5bef1c0dc4cc43eb56",
     "semantic_hash": ""
   },
@@ -270,14 +270,14 @@
     "semantic_hash": ""
   },
   "app/src/main/java/io/karelisio/noterial/audio/AudioLogic.kt": {
-    "mtime": 1797415674.128435,
-    "seen": 1797415678.8350773,
+    "mtime": 1797416035.547758,
+    "seen": 1797419960.3123467,
     "ast_hash": "1d02a7ab3a18a5b9fa5f835c38165b97",
     "semantic_hash": ""
   },
   "app/src/main/java/io/karelisio/noterial/audio/AudioViewModel.kt": {
-    "mtime": 1797415738.1674767,
-    "seen": 1797416032.5601532,
+    "mtime": 1797416035.5478878,
+    "seen": 1797419960.3123481,
     "ast_hash": "e812f40176cc4cd81767224a4fe0ef25",
     "semantic_hash": ""
   },
@@ -288,8 +288,8 @@
     "semantic_hash": ""
   },
   "app/src/main/java/io/karelisio/noterial/audio/InstruBar.kt": {
-    "mtime": 1797415674.128435,
-    "seen": 1797415678.8350818,
+    "mtime": 1797416035.5480187,
+    "seen": 1797419960.312351,
     "ast_hash": "b190ce4410d6c97f2b5beb0ace75c485",
     "semantic_hash": ""
   },
@@ -306,8 +306,8 @@
     "semantic_hash": ""
   },
   "app/src/test/java/io/karelisio/noterial/audio/AudioLogicTest.kt": {
-    "mtime": 1797415674.1319306,
-    "seen": 1797415678.8351305,
+    "mtime": 1797416035.5490758,
+    "seen": 1797419960.3124008,
     "ast_hash": "6b2a5290ac779154621fd2c120348f9a",
     "semantic_hash": ""
   },
@@ -378,15 +378,15 @@
     "semantic_hash": ""
   },
   "app/src/main/java/io/karelisio/noterial/audio/YouTube.kt": {
-    "mtime": 1797415674.128435,
-    "seen": 1797415678.8350873,
+    "mtime": 1797416035.5481815,
+    "seen": 1797419960.312356,
     "ast_hash": "ef82b80b6e2cf92d5f67b70f87773306",
     "semantic_hash": ""
   },
   "app/src/main/java/io/karelisio/noterial/audio/YouTubePlayer.kt": {
-    "mtime": 1797415738.1678376,
-    "seen": 1797416032.5601635,
-    "ast_hash": "d170cd1f3f859a5d7273b58f30cffc2a",
+    "mtime": 1797419714.419095,
+    "seen": 1797419960.3123574,
+    "ast_hash": "76b627480fc1a9b3d88e84020032fd9e",
     "semantic_hash": ""
   },
   "app/src/main/java/io/karelisio/noterial/rhyme/Repeats.kt": {
@@ -402,8 +402,8 @@
     "semantic_hash": ""
   },
   "app/src/test/java/io/karelisio/noterial/audio/YouTubeTest.kt": {
-    "mtime": 1797415674.1319306,
-    "seen": 1797415678.8351312,
+    "mtime": 1797416035.5491314,
+    "seen": 1797419960.312402,
     "ast_hash": "cbcf517aa3580c928ed53df62d547dda",
     "semantic_hash": ""
   },
@@ -414,8 +414,8 @@
     "semantic_hash": ""
   },
   "app/src/main/java/io/karelisio/noterial/audio/InstruService.kt": {
-    "mtime": 1797415061.631828,
-    "seen": 1797415678.8350832,
+    "mtime": 1797416035.548111,
+    "seen": 1797419960.3123524,
     "ast_hash": "d1ffe62b4c6f693525794fa8c9dcb0f0",
     "semantic_hash": ""
   }
