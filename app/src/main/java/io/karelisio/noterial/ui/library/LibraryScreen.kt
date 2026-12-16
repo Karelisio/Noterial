@@ -1,5 +1,22 @@
 package io.karelisio.noterial.ui.library
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.rounded.SelectAll
+import androidx.compose.material3.TopAppBarScrollBehavior
+import androidx.compose.ui.semantics.selected
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -60,8 +77,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MediumExtendedFloatingActionButton
 import androidx.compose.material3.ModalBottomSheet
@@ -79,8 +94,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.SheetValue
-import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.rememberSearchBarState
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
@@ -134,13 +147,16 @@ fun LibraryScreen(onOpen: (String) -> Unit, onNew: () -> Unit, onTrash: () -> Un
     val texts by vm.texts.collectAsStateWithLifecycle()
     val folders by vm.folders.collectAsStateWithLifecycle()
     val folder by vm.folder.collectAsStateWithLifecycle()
+    val colorFilter by vm.colorFilter.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val grid = rememberLazyStaggeredGridState()
     val appBar = TopAppBarDefaults.pinnedScrollBehavior()
-    var actionsId by remember { mutableStateOf<String?>(null) }
-    var moving by remember { mutableStateOf<TextEntity?>(null) }
-    var striking by remember { mutableStateOf<String?>(null) } // texte en train d'être raturé
+    val motion = MaterialTheme.motionScheme
+    var selected by rememberSaveable { mutableStateOf(emptySet<String>()) }
+    var moving by remember { mutableStateOf<List<TextEntity>?>(null) }
+    var coloring by remember { mutableStateOf(false) }
+    var striking by remember { mutableStateOf(emptySet<String>()) } // textes en train d'être raturés
     val reduced = rememberReducedMotion()
     val view = LocalView.current
     // Cascade d'entrée au premier affichage seulement (pas au retour de l'éditeur, ni en faisant défiler).
@@ -151,44 +167,89 @@ fun LibraryScreen(onOpen: (String) -> Unit, onNew: () -> Unit, onTrash: () -> Un
         cascaded = true
     }
 
+    val colors = texts.orEmpty().map { it.text.color }.filter { it > 0 }.distinct().sorted()
+    val shown = texts?.filter { colorFilter == null || it.text.color == colorFilter }
+    val chosen = shown.orEmpty().filter { it.text.id in selected }.map { it.text }
+    val selecting = selected.isNotEmpty()
+    BackHandler(selecting) { selected = emptySet() }
+    // Ce qui n'est plus affiché (supprimé, filtré) sort de la sélection.
+    LaunchedEffect(shown) {
+        val ids = shown?.map { it.text.id }?.toSet() ?: return@LaunchedEffect
+        if (!ids.containsAll(selected)) selected = selected.intersect(ids)
+    }
+    fun toggle(id: String) {
+        view.tick()
+        selected = if (id in selected) selected - id else selected + id
+    }
+
     // Rature puis corbeille, annulable. La mise à la corbeille part tout de suite dans AppGraph.scope (après le délai
-    // de l'animation) : elle a lieu même si l'écran est quitté. La carte reste repliée jusqu'à sa disparition.
-    fun trash(t: TextEntity) {
-        striking = t.id
-        val job = vm.trash(t, if (reduced) 0 else RATURE_MS)
+    // de l'animation) : elle a lieu même si l'écran est quitté. Les cartes restent repliées jusqu'à leur disparition.
+    fun trash(ts: List<TextEntity>) {
+        selected = emptySet()
+        striking = ts.map { it.id }.toSet()
+        val job = vm.trash(ts, if (reduced) 0 else RATURE_MS)
         scope.launch {
             job.join()
-            striking = null
-            if (snackbar.showSnackbar("Texte mis à la corbeille", "Annuler", withDismissAction = true) == SnackbarResult.ActionPerformed) {
-                vm.update(t.copy(deletedAt = null))
+            striking = emptySet()
+            val message = if (ts.size == 1) "Texte mis à la corbeille" else "${ts.size} textes mis à la corbeille"
+            if (snackbar.showSnackbar(message, "Annuler", withDismissAction = true) == SnackbarResult.ActionPerformed) {
+                vm.update(ts.map { it.copy(deletedAt = null) })
             }
         }
     }
 
-    // Le dossier filtré a disparu (son dernier texte a été déplacé) : retour à « Tous ».
+    // Le dossier ou la couleur filtrés ont disparu (leur dernier texte a changé) : retour à « Tous ».
     LaunchedEffect(folders) { if (folder != null && folder !in folders) vm.folder.value = null }
+    LaunchedEffect(texts) { if (texts != null && colorFilter != null && colorFilter !in colors) vm.colorFilter.value = null }
 
     Scaffold(
         modifier = Modifier.nestedScroll(appBar.nestedScrollConnection),
         topBar = {
-            TopAppBar(
-                title = { Text("Noterial", fontWeight = FontWeight.Black) },
-                actions = {
-                    SaveStatusChip(SaveStatus.SAVED)
-                    SortMenu(vm)
-                    OverflowMenu(onTrash, onSettings)
-                },
-                scrollBehavior = appBar,
-            )
+            AnimatedContent(
+                selecting,
+                transitionSpec = { fadeIn(motion.defaultEffectsSpec()) togetherWith fadeOut(motion.fastEffectsSpec()) },
+                label = "barre",
+            ) { sel ->
+                if (sel) SelectionBar(
+                    count = chosen.size,
+                    allPinned = chosen.isNotEmpty() && chosen.all { it.pinned },
+                    scroll = appBar,
+                    onClose = { selected = emptySet() },
+                    onSelectAll = { view.tick(); selected = shown.orEmpty().map { it.text.id }.toSet() },
+                    onPin = {
+                        view.click()
+                        val pin = !chosen.all { it.pinned }
+                        vm.update(chosen.map { it.copy(pinned = pin) })
+                        selected = emptySet()
+                    },
+                    onMove = { moving = chosen },
+                    onColor = { coloring = true },
+                    onTrash = { trash(chosen) },
+                ) else TopAppBar(
+                    title = { Text("Noterial", fontWeight = FontWeight.Black) },
+                    actions = {
+                        SaveStatusChip(SaveStatus.SAVED)
+                        SortMenu(vm)
+                        OverflowMenu(onTrash, onSettings)
+                    },
+                    scrollBehavior = appBar,
+                )
+            }
         },
         floatingActionButton = {
-            MediumExtendedFloatingActionButton(
-                text = { Text("Nouveau texte") },
-                icon = { Icon(Icons.Rounded.Edit, null) },
-                onClick = onNew,
-                expanded = grid.firstVisibleItemIndex == 0,
-                modifier = Modifier.sharedContainer("new", MaterialTheme.shapes.large),
-            )
+            AnimatedVisibility(
+                !selecting,
+                enter = scaleIn(motion.defaultSpatialSpec()) + fadeIn(motion.defaultEffectsSpec()),
+                exit = scaleOut(motion.fastSpatialSpec()) + fadeOut(motion.fastEffectsSpec()),
+            ) {
+                MediumExtendedFloatingActionButton(
+                    text = { Text("Nouveau texte") },
+                    icon = { Icon(Icons.Rounded.Edit, null) },
+                    onClick = onNew,
+                    expanded = grid.firstVisibleItemIndex == 0,
+                    modifier = Modifier.sharedContainer("new", MaterialTheme.shapes.large),
+                )
+            }
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
@@ -204,51 +265,116 @@ fun LibraryScreen(onOpen: (String) -> Unit, onNew: () -> Unit, onTrash: () -> Un
             if (folders.isNotEmpty()) item(key = "folders", span = StaggeredGridItemSpan.FullLine) {
                 FolderChips(folders, folder) { if (it != folder) view.tick(); vm.folder.value = it }
             }
-            val list = texts ?: return@LazyVerticalStaggeredGrid
+            if (colors.isNotEmpty()) item(key = "colors", span = StaggeredGridItemSpan.FullLine) {
+                // Toucher la couleur active la retire.
+                ColorPicker(colorFilter ?: -1, colors, PaddingValues(0.dp)) { view.tick(); vm.colorFilter.value = it.takeIf { c -> c != colorFilter } }
+            }
+            val list = shown ?: return@LazyVerticalStaggeredGrid
             if (list.isEmpty()) item(key = "empty", span = StaggeredGridItemSpan.FullLine) {
-                if (folder != null) EmptyState(
-                    Icons.Outlined.FolderOff,
-                    "Rien dans ce dossier",
-                    "Ce dossier s'est vidé. Tes autres textes t'attendent ailleurs.",
-                    action = { FilledTonalButton({ vm.folder.value = null }) { Text("Voir tous les textes") } },
-                ) else EmptyState(
-                    Icons.Outlined.EditNote,
-                    "Ton carnet est vide",
-                    "Une rime, une punchline, un thème : pose ici tes premiers mots.",
-                    action = {
-                        Button(onNew) {
-                            Icon(Icons.Rounded.Edit, null, Modifier.size(18.dp))
-                            Text("Écrire mon premier texte", Modifier.padding(start = 8.dp))
-                        }
-                    },
-                )
+                when {
+                    colorFilter != null -> EmptyState(
+                        Icons.Outlined.Palette,
+                        "Aucun texte de cette couleur",
+                        "Plus rien de cette couleur ici. Tes autres textes t'attendent.",
+                        action = { FilledTonalButton({ vm.colorFilter.value = null }) { Text("Voir toutes les couleurs") } },
+                    )
+                    folder != null -> EmptyState(
+                        Icons.Outlined.FolderOff,
+                        "Rien dans ce dossier",
+                        "Ce dossier s'est vidé. Tes autres textes t'attendent ailleurs.",
+                        action = { FilledTonalButton({ vm.folder.value = null }) { Text("Voir tous les textes") } },
+                    )
+                    else -> EmptyState(
+                        Icons.Outlined.EditNote,
+                        "Ton carnet est vide",
+                        "Une rime, une punchline, un thème : pose ici tes premiers mots.",
+                        action = {
+                            Button(onNew) {
+                                Icon(Icons.Rounded.Edit, null, Modifier.size(18.dp))
+                                Text("Écrire mon premier texte", Modifier.padding(start = 8.dp))
+                            }
+                        },
+                    )
+                }
             }
             val (pinned, others) = list.partition { it.text.pinned }
+            val card: @Composable (LibraryItem, Int, Modifier) -> Unit = { item, i, modifier ->
+                val id = item.text.id
+                TextCard(
+                    item,
+                    onClick = { if (selecting) toggle(id) else onOpen(id) },
+                    onLongClick = { toggle(id) },
+                    selected = id in selected,
+                    modifier = modifier.cascade(if (cascaded) -1 else i).rature(id in striking),
+                )
+            }
             if (pinned.isNotEmpty()) {
                 item(key = "h-pinned", span = StaggeredGridItemSpan.FullLine) { SectionLabel("Épinglés") }
-                itemsIndexed(pinned, key = { _, it -> it.text.id }) { i, it ->
-                    TextCard(it, onClick = { onOpen(it.text.id) }, onLongClick = { actionsId = it.text.id }, modifier = Modifier.animateItem().cascade(if (cascaded) -1 else i).rature(striking == it.text.id))
-                }
+                itemsIndexed(pinned, key = { _, it -> it.text.id }) { i, it -> card(it, i, Modifier.animateItem()) }
                 if (others.isNotEmpty()) item(key = "h-others", span = StaggeredGridItemSpan.FullLine) { SectionLabel("Autres textes") }
             }
-            itemsIndexed(others, key = { _, it -> it.text.id }) { i, it ->
-                TextCard(it, onClick = { onOpen(it.text.id) }, onLongClick = { actionsId = it.text.id }, modifier = Modifier.animateItem().cascade(if (cascaded) -1 else pinned.size + i).rature(striking == it.text.id))
-            }
+            itemsIndexed(others, key = { _, it -> it.text.id }) { i, it -> card(it, pinned.size + i, Modifier.animateItem()) }
         }
     }
 
-    texts?.find { it.text.id == actionsId }?.let { item ->
-        TextActions(
-            item.text,
-            onDismiss = { actionsId = null },
-            onUpdate = vm::update,
-            onMove = { moving = item.text },
-            onDelete = { trash(item.text) },
-        )
+    moving?.let { ts ->
+        MoveDialog(ts.map { it.folder }.distinct().singleOrNull(), folders, onDismiss = { moving = null }, onMove = { f ->
+            vm.update(ts.map { it.copy(folder = f) })
+            moving = null
+            selected = emptySet()
+        })
     }
-    moving?.let { t ->
-        MoveDialog(t.folder, folders, onDismiss = { moving = null }, onMove = { vm.update(t.copy(folder = it)); moving = null })
+    if (coloring) ModalBottomSheet({ coloring = false }) {
+        Text("Couleur", Modifier.padding(horizontal = 24.dp, vertical = 8.dp), style = MaterialTheme.typography.titleLarge)
+        ColorPicker(chosen.map { it.color }.distinct().singleOrNull() ?: -1) { c -> vm.update(chosen.map { it.copy(color = c) }); coloring = false; selected = emptySet() }
+        Spacer(Modifier.height(24.dp))
     }
+}
+
+/** Barre du haut en mode sélection : nombre de textes et actions groupées. */
+@Composable
+private fun SelectionBar(
+    count: Int,
+    allPinned: Boolean,
+    scroll: TopAppBarScrollBehavior,
+    onClose: () -> Unit,
+    onSelectAll: () -> Unit,
+    onPin: () -> Unit,
+    onMove: () -> Unit,
+    onColor: () -> Unit,
+    onTrash: () -> Unit,
+) {
+    val held = remember { intArrayOf(count) } // garde le nombre pendant le fondu de sortie (count passe à 0)
+    if (count > 0) held[0] = count
+    val last = held[0]
+    val motion = MaterialTheme.motionScheme
+    TopAppBar(
+        title = {
+            AnimatedContent(
+                last,
+                Modifier.semantics(mergeDescendants = true) { contentDescription = if (last > 1) "$last textes sélectionnés" else "1 texte sélectionné" },
+                transitionSpec = {
+                    val up = targetState > initialState
+                    (slideInVertically(motion.fastSpatialSpec()) { if (up) it else -it } + fadeIn(motion.fastEffectsSpec())) togetherWith
+                        (slideOutVertically(motion.fastSpatialSpec()) { if (up) -it else it } + fadeOut(motion.fastEffectsSpec()))
+                },
+                label = "nombre",
+            ) { Text("$it", fontWeight = FontWeight.Black) }
+        },
+        navigationIcon = { IconButton(onClose) { Icon(Icons.Rounded.Close, "Annuler la sélection") } },
+        actions = {
+            IconButton(onSelectAll) { Icon(Icons.Rounded.SelectAll, "Tout sélectionner") }
+            IconButton(onPin) { Icon(if (allPinned) Icons.Outlined.PushPin else Icons.Rounded.PushPin, if (allPinned) "Désépingler" else "Épingler") }
+            IconButton(onMove) { Icon(Icons.Outlined.Folder, "Déplacer dans un dossier") }
+            IconButton(onColor) { Icon(Icons.Outlined.Palette, "Couleur") }
+            IconButton(onTrash) { Icon(Icons.Outlined.DeleteOutline, "Mettre à la corbeille") }
+        },
+        colors = TopAppBarDefaults.topAppBarColors(
+            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+            scrolledContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+        ),
+        scrollBehavior = scroll,
+    )
 }
 
 @Composable
@@ -369,94 +495,81 @@ fun TextCard(
     onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
+    selected: Boolean = false,
     maxLines: Int = 8,
     footer: @Composable ColumnScope.() -> Unit = {},
 ) {
     val t = item.text
+    val motion = MaterialTheme.motionScheme
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.96f else 1f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "press")
+    val ring by animateFloatAsState(if (selected) 1f else 0f, motion.fastSpatialSpec(), label = "selection")
+    val scale by animateFloatAsState(if (pressed) 0.96f else 1f - 0.03f * ring, motion.fastSpatialSpec(), label = "press")
     var m = modifier.sharedContainer("text-${t.id}", CardShape).graphicsLayer { scaleX = scale; scaleY = scale }.clip(CardShape)
     if (onClick != null) {
-        m = m.combinedClickable(interaction, ripple(), onLongClickLabel = "Actions", onLongClick = onLongClick, onClick = onClick)
+        m = m.combinedClickable(interaction, ripple(), onLongClickLabel = "Sélectionner", onLongClick = onLongClick, onClick = onClick)
+        if (onLongClick != null) m = m.semantics { this.selected = selected }
     }
-    Surface(m, color = cardColor(t.color), shape = CardShape) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.Top) {
-                Text(
-                    t.title.ifBlank { "Sans titre" },
-                    Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (t.pinned) Icon(Icons.Rounded.PushPin, "Épinglé", Modifier.padding(start = 4.dp).size(16.dp), tint = MaterialTheme.colorScheme.primary)
+    Surface(
+        m,
+        color = cardColor(t.color),
+        shape = CardShape,
+        border = if (ring > 0f) BorderStroke(3.dp * ring, MaterialTheme.colorScheme.primary) else null,
+    ) {
+        Box {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.Top) {
+                    Text(
+                        t.title.ifBlank { "Sans titre" },
+                        Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (t.pinned) Icon(Icons.Rounded.PushPin, "Épinglé", Modifier.padding(start = 4.dp).size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                }
+                val excerpt = item.body.trim()
+                if (excerpt.isNotEmpty()) {
+                    Text(
+                        excerpt.take(600),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = maxLines,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (t.folder.isNotEmpty()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.Folder, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(t.folder, Modifier.padding(start = 4.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                footer()
             }
-            val excerpt = item.body.trim()
-            if (excerpt.isNotEmpty()) {
-                Text(
-                    excerpt.take(600),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = maxLines,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (t.folder.isNotEmpty()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.Folder, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(t.folder, Modifier.padding(start = 4.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            AnimatedVisibility(
+                selected,
+                Modifier.align(Alignment.TopEnd).padding(8.dp),
+                enter = scaleIn(motion.fastSpatialSpec()) + fadeIn(motion.fastEffectsSpec()),
+                exit = scaleOut(motion.fastSpatialSpec()) + fadeOut(motion.fastEffectsSpec()),
+            ) {
+                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary) {
+                    Icon(Icons.Rounded.Check, null, Modifier.padding(4.dp).size(16.dp), tint = MaterialTheme.colorScheme.onPrimary)
                 }
             }
-            footer()
         }
     }
 }
 
 @Composable
-private fun TextActions(t: TextEntity, onDismiss: () -> Unit, onUpdate: (TextEntity) -> Unit, onMove: () -> Unit, onDelete: () -> Unit) {
-    val sheet = rememberBottomSheetState(SheetValue.Hidden)
-    val view = LocalView.current
-    val scope = rememberCoroutineScope()
-    fun closeThen(action: () -> Unit) {
-        scope.launch { sheet.hide() }.invokeOnCompletion { onDismiss(); action() }
-    }
-    ModalBottomSheet(onDismiss, sheetState = sheet) {
-        Text(
-            t.title.ifBlank { "Sans titre" },
-            Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
-            style = MaterialTheme.typography.titleLarge,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        val itemColors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
-        ListItem(
-            onClick = { view.click(); closeThen { onUpdate(t.copy(pinned = !t.pinned)) } },
-            leadingContent = { Icon(if (t.pinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin, null) },
-            colors = itemColors,
-        ) { Text(if (t.pinned) "Désépingler" else "Épingler") }
-        ListItem(
-            onClick = { closeThen(onMove) },
-            supportingContent = { Text(t.folder.ifEmpty { "Sans dossier" }) },
-            leadingContent = { Icon(Icons.Outlined.Folder, null) },
-            colors = itemColors,
-        ) { Text("Déplacer dans un dossier") }
-        Text("Couleur", Modifier.padding(start = 24.dp, top = 12.dp, bottom = 8.dp), style = MaterialTheme.typography.labelLarge)
-        ColorPicker(t.color) { onUpdate(t.copy(color = it)) }
-        ListItem(
-            onClick = { closeThen(onDelete) },
-            modifier = Modifier.padding(top = 8.dp),
-            leadingContent = { Icon(Icons.Outlined.DeleteOutline, null, tint = MaterialTheme.colorScheme.error) },
-            colors = itemColors,
-        ) { Text("Mettre à la corbeille", color = MaterialTheme.colorScheme.error) }
-    }
-}
-
-@Composable
-private fun ColorPicker(selected: Int, onPick: (Int) -> Unit) {
-    LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        items((0..8).toList()) { i ->
+private fun ColorPicker(
+    selected: Int,
+    colors: List<Int> = (0..8).toList(),
+    contentPadding: PaddingValues = PaddingValues(horizontal = 20.dp),
+    onPick: (Int) -> Unit,
+) {
+    LazyRow(contentPadding = contentPadding, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        items(colors, key = { it }) { i ->
             val isSelected = i == selected
             val ring by animateFloatAsState(if (isSelected) 1f else 0f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "ring")
             Box(
@@ -480,7 +593,7 @@ private fun ColorPicker(selected: Int, onPick: (Int) -> Unit) {
 }
 
 @Composable
-private fun MoveDialog(current: String, folders: List<String>, onDismiss: () -> Unit, onMove: (String) -> Unit) {
+private fun MoveDialog(current: String?, folders: List<String>, onDismiss: () -> Unit, onMove: (String) -> Unit) {
     var name by remember { mutableStateOf("") }
     val create = { if (name.isNotBlank()) onMove(name.trim()) }
     AlertDialog(
