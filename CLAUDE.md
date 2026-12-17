@@ -14,9 +14,9 @@ Noterial : carnet Android natif pour écrire des textes de rap en français (Kot
 ## Commandes
 ```bash
 ./gradlew assembleDebug                         # APK de debug
-./gradlew assembleRelease lint testDebugUnitTest # ce que fait la CI
+./gradlew assembleRelease lintDebug testDebugUnitTest # ce que fait la CI
 ```
-Release : dans la branche, modifier `VERSION` (X.Y.Z) et ajouter la section `## X.Y.Z` de `CHANGELOG.md` (notes de la Release), ouvrir la PR, attendre le vert, fusionner. Le workflow `.github/workflows/android-release.yml` : sur PR, build/lint/tests et APK signé gardé 14 jours (artefact `apk-<git rev-parse HEAD^{tree}>`) ; sur `main`, si le tag `vX.Y.Z` manque, publie cet APK tel quel (run réussi du même dépôt, même signature que la dernière release) sans relancer Gradle, ou refait le build complet si aucun artefact ne correspond au tree. `versionCode` = `GITHUB_RUN_NUMBER` du run qui a construit l'APK.
+Release : dans la branche, modifier `VERSION` (X.Y.Z) et ajouter la section `## X.Y.Z` de `CHANGELOG.md` (notes de la Release), ouvrir la PR, attendre le vert, fusionner. Le workflow `.github/workflows/android-release.yml` appelle [Karelisio/ci-android](https://github.com/Karelisio/ci-android) : sur PR, tests, lint et APK signé (check requis `android / valide`) ; à la fusion sur `main`, si le tag `vX.Y.Z` manque, l'APK vert de la PR est publié tel quel (`Noterial-vX.Y.Z.apk`). `versionCode` = `GITHUB_RUN_NUMBER` du run qui a construit l'APK.
 Signature : variables `NOTERIAL_KEYSTORE`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` (secrets du dépôt en CI).
 
 ## Architecture (`app/src/main/java/io/karelisio/noterial`)
