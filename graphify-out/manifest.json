@@ -102,9 +102,9 @@
     "semantic_hash": ""
   },
   "app/src/main/java/io/karelisio/noterial/ui/editor/EditorScreen.kt": {
-    "mtime": 1797939023.0979,
-    "seen": 1797939229.7334003,
-    "ast_hash": "44638d29622c6f4b54041b611665acde",
+    "mtime": 1797940844.2013512,
+    "seen": 1797940883.4944484,
+    "ast_hash": "c901f8d965b858aa2cfa4d2e51f17d7c",
     "semantic_hash": ""
   },
   "app/src/main/java/io/karelisio/noterial/ui/editor/EditorViewModel.kt": {

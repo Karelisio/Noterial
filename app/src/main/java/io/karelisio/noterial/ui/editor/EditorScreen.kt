@@ -148,6 +148,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
@@ -575,6 +576,7 @@ private fun ReorderableCollectionItemScope.BlockItem(
     hints: List<Hint>,
 ) {
     var striking by remember { mutableStateOf(false) } // rature avant suppression
+    val start by animateDpAsState(if (pure) 8.dp else 0.dp, MaterialTheme.motionScheme.defaultEffectsSpec(), label = "marge") // aligné sur le titre
     val elevation by animateDpAsState(if (dragging) 8.dp else 0.dp, label = "drag")
     val view = LocalView.current
     val reduced = rememberReducedMotion()
@@ -586,7 +588,7 @@ private fun ReorderableCollectionItemScope.BlockItem(
     }
     Surface(
         Modifier.rature(striking).padding(vertical = 4.dp),
-        shape = RoundedCornerShape(20.dp),
+        shape = if (dragging) RoundedCornerShape(20.dp) else RectangleShape, // l'arrondi rognerait la première lettre
         color = if (dragging) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent,
         shadowElevation = elevation,
     ) {
@@ -614,7 +616,7 @@ private fun ReorderableCollectionItemScope.BlockItem(
             if (block.collapsed) {
                 Text(
                     block.content.lineSequence().firstOrNull { it.isNotBlank() } ?: "…",
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Déplier", onClick = toggle).padding(start = if (pure) 0.dp else Gutter, end = 8.dp),
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Déplier", onClick = toggle).padding(start = if (pure) 8.dp else Gutter, end = 8.dp),
                     style = lyricsStyle().copy(color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -624,7 +626,7 @@ private fun ReorderableCollectionItemScope.BlockItem(
                 BlockField(
                     field,
                     { if (vm.setContent(block.id, it)) onTyped() },
-                    Modifier.padding(end = 8.dp).focusRequester(focus),
+                    Modifier.padding(start = start, end = 8.dp).focusRequester(focus),
                     rhymes = rhymes,
                     syllables = syllables,
                     gutter = !pure,
