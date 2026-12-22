@@ -41,20 +41,44 @@ abstract class BackupDao {
     abstract suspend fun cleanup()
 
     /** Nouveau dépôt : tout est à envoyer. Les lignes des textes supprimés n'y ont rien à retirer. */
+    @Transaction
+    open suspend fun resetRemote() {
+        clearRemote()
+        clearMemos()
+    }
+
     @Query("UPDATE sync SET remotePath = NULL, remoteSha = NULL")
-    abstract suspend fun resetRemote()
+    protected abstract suspend fun clearRemote()
+
+    @Query("DELETE FROM memo_sync")
+    protected abstract suspend fun clearMemos()
+
+    @Query("SELECT * FROM memo_sync")
+    abstract suspend fun memoRows(): List<MemoSyncEntity>
+
+    @Query("DELETE FROM memo_sync WHERE textId = :textId")
+    protected abstract suspend fun clearMemos(textId: String)
+
+    @Insert
+    protected abstract suspend fun insertMemos(rows: List<MemoSyncEntity>)
+
+    @Transaction
+    open suspend fun setMemos(textId: String, names: Collection<String>) {
+        clearMemos(textId)
+        insertMemos(names.map { MemoSyncEntity(textId, it) })
+    }
 
     @Query("UPDATE sync SET copyPath = NULL, copySha = NULL")
     abstract suspend fun resetCopy()
-
-    @Query("SELECT COUNT(*) FROM texts WHERE deletedAt IS NULL")
-    abstract suspend fun liveCount(): Int
 
     @Query("SELECT * FROM versions WHERE textId = :textId ORDER BY createdAt DESC, id DESC")
     abstract fun observeVersions(textId: String): Flow<List<VersionEntity>>
 
     @Query("SELECT * FROM versions WHERE textId = :textId ORDER BY createdAt DESC, id DESC LIMIT 1")
     protected abstract suspend fun lastVersion(textId: String): VersionEntity?
+
+    @Query("SELECT EXISTS(SELECT 1 FROM versions WHERE textId = :textId)")
+    abstract suspend fun hasVersions(textId: String): Boolean
 
     @Insert
     protected abstract suspend fun insertVersion(v: VersionEntity)

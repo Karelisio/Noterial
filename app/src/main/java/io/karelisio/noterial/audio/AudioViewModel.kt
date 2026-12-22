@@ -1,5 +1,9 @@
 package io.karelisio.noterial.audio
 
+import android.media.AudioManager
+import android.media.AudioRecordingConfiguration
+import android.widget.Toast
+import io.karelisio.noterial.backup.Backup
 import android.app.Application
 import android.app.PendingIntent
 import android.content.Context
@@ -322,6 +326,13 @@ class AudioViewModel(app: Application, private val textId: String) : AndroidView
             r.setAudioSamplingRate(44_100)
             r.setOutputFile(file)
             r.prepare()
+            // Appel ou autre appli : Android ne donne plus que du silence. La prise est arrêtée et rangée.
+            r.registerAudioRecordingCallback(getApplication<Application>().mainExecutor, object : AudioManager.AudioRecordingCallback() {
+                override fun onRecordingConfigChanged(configs: List<AudioRecordingConfiguration>) {
+                    if (recorder === r && configs.any { it.isClientSilenced } && stopRecording())
+                        Toast.makeText(getApplication(), "Le micro a été coupé : la prise est rangée jusque-là.", Toast.LENGTH_LONG).show()
+                }
+            })
             r.start()
         } catch (e: Exception) {
             r.release()
@@ -360,6 +371,7 @@ class AudioViewModel(app: Application, private val textId: String) : AndroidView
             if (!file.renameTo(target)) file.copyTo(target, overwrite = true)
         }.isSuccess
         file?.delete()
+        if (saved) Backup.memoChanged()
         viewModelScope.launch { refreshMemos() }
         return saved
     }
@@ -394,6 +406,7 @@ class AudioViewModel(app: Application, private val textId: String) : AndroidView
         if (memoPlaying == memo.file) stopMemo()
         viewModelScope.launch {
             withContext(Dispatchers.IO) { memo.file.delete() }
+            Backup.memoChanged()
             refreshMemos()
         }
     }
@@ -418,7 +431,9 @@ class AudioViewModel(app: Application, private val textId: String) : AndroidView
 }
 
 /** Nom affiché d'une instru en fichier. */
-fun instruDisplayName(context: Context, uri: Uri): String = runCatching {
+fun instruDisplayName(context: Context, uri: Uri): String = displayName(context, uri) ?: uri.lastPathSegment ?: "Instru" // fichier partagé, copié dans l'appli
+
+fun displayName(context: Context, uri: Uri): String? = runCatching {
     context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
         ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
-}.getOrNull() ?: uri.lastPathSegment ?: "Instru" // fichier partagé, copié dans l'appli
+}.getOrNull()

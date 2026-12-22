@@ -1,8 +1,8 @@
 package io.karelisio.noterial.ui
 
+import io.karelisio.noterial.audio.displayName
 import android.content.Context
 import android.net.Uri
-import android.provider.OpenableColumns
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -158,11 +158,6 @@ fun ShareInstruScreen(source: String, onOpen: (String) -> Unit, onBack: () -> Un
         }
     }
 }
-
-private fun displayName(context: Context, uri: Uri): String? = runCatching {
-    context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-        ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
-}.getOrNull()
 
 /**
  * Un fichier partagé n'est lisible que le temps du partage : copie dans `filesDir/instrus`, rendue en file://.

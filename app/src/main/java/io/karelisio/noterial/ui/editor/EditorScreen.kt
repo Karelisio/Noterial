@@ -1,5 +1,18 @@
 package io.karelisio.noterial.ui.editor
 
+import androidx.activity.compose.LocalActivity
+import io.karelisio.noterial.ui.SaveStatus
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.FilledTonalIconToggleButton
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.togetherWith
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.ContentCut
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.drop
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.shrinkHorizontally
@@ -12,9 +25,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.SmartDisplay
-import androidx.compose.material.icons.rounded.CenterFocusStrong
-import androidx.compose.material.icons.rounded.CloseFullscreen
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -150,6 +160,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
@@ -192,7 +203,6 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
 private val LyricsSize = 20.sp
 private val LyricsLineHeight = 32.sp
 private const val PREF_RHYMES = "surligner_rimes"
-private const val PREF_PURE = "mode_pur"
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -201,11 +211,12 @@ fun EditorScreen(id: String, isNew: Boolean, onBack: () -> Unit, onHistory: () -
     val doc = vm.doc
     val context = LocalContext.current
     val app = context.applicationContext as Application
+    val activity = LocalActivity.current
     val audio = viewModel { AudioViewModel(app, id) }
     val instru = doc?.text?.instruUri
     LaunchedEffect(instru) { audio.setInstru(instru) }
     // En quittant l'éditeur (arrière-plan, historique, retour), le son s'arrête : pas de lecture en tâche de fond.
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { audio.stopAll() }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (activity?.isChangingConfigurations != true) audio.stopAll() } // une rotation ne coupe rien
     val pickInstru = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri ?: return@rememberLauncherForActivityResult
         // shortcut: la permission n'est jamais rendue (une même instru peut servir à plusieurs textes) ; plafond Android de 512 fichiers.
@@ -215,8 +226,9 @@ fun EditorScreen(id: String, isNew: Boolean, onBack: () -> Unit, onHistory: () -
     var prompter by rememberSaveable { mutableStateOf(false) }
     var linkDialog by rememberSaveable { mutableStateOf(false) }
     val keyboard = WindowInsets.isImeVisible
-    // Mode pur : le texte seul, sans barres, en-têtes ni aides.
-    var pure by remember { mutableStateOf(AppGraph.prefs.getBoolean(PREF_PURE, false)) }
+    // Un texte s'ouvre toujours seul ; un bouton affiche ou range tous les outils.
+    var tools by rememberSaveable { mutableStateOf(false) }
+    val pure = !tools
     val showInstruBar = instru != null && !keyboard && !pure
     val focusManager = LocalFocusManager.current
     var instruHeight by remember { mutableStateOf(0.dp) }
@@ -286,12 +298,6 @@ fun EditorScreen(id: String, isNew: Boolean, onBack: () -> Unit, onHistory: () -
     }
     val onTyped: () -> Unit = { keystrokes++; barOpen = false }
     val view = LocalView.current
-    val setPure = { on: Boolean ->
-        view.click()
-        pure = on
-        AppGraph.prefs.edit { putBoolean(PREF_PURE, on) }
-    }
-    BackHandler(enabled = pure) { setPure(false) } // retour : quitte d'abord le mode pur
     val barSpace by animateDpAsState(if (barOpen) 68.dp else 0.dp, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "bandeau")
 
     LaunchedEffect(vm.focusBlock) {
@@ -301,6 +307,11 @@ fun EditorScreen(id: String, isNew: Boolean, onBack: () -> Unit, onHistory: () -
     }
 
     val backup by Backup.state.collectAsStateWithLifecycle()
+    val status = when {
+        vm.saveFailed -> SaveStatus.UNSAVED
+        backup.status == SaveStatus.PENDING && vm.savedAt <= backup.sentUpTo -> SaveStatus.SENT // ce texte-ci est déjà envoyé
+        else -> backup.status
+    }
     val color = doc?.text?.color ?: 0
     val background = if (color == 0) MaterialTheme.colorScheme.surface else cardColor(color)
     Box {
@@ -317,7 +328,7 @@ fun EditorScreen(id: String, isNew: Boolean, onBack: () -> Unit, onHistory: () -
                     TopAppBar(
                         title = {},
                         navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Retour") } },
-                        actions = { SaveStatusChip(backup.status) },
+                        actions = { SaveStatusChip(status, Modifier.padding(end = 56.dp)) }, // place du bouton des outils
                         colors = TopAppBarDefaults.topAppBarColors(containerColor = background),
                     )
                 }
@@ -334,7 +345,7 @@ fun EditorScreen(id: String, isNew: Boolean, onBack: () -> Unit, onHistory: () -
                         bottom = padding.calculateBottomPadding() + if (pure) 24.dp else 112.dp + barSpace + if (showInstruBar) instruHeight else 0.dp,
                     ),
                 ) {
-                    item(key = TITLE) { TitleField(vm, onTyped) }
+                    item(key = TITLE) { TitleField(vm, if (pure) 56.dp else 8.dp, onTyped) } // place du bouton des outils
                     items(doc.blocks, key = { it.id }) { block ->
                         ReorderableItem(reorder, key = block.id) { dragging ->
                             BlockItem(block, dragging, vm, audio, instru != null, pure, onTyped, colors, analysis.syllables[block.id], onWord, placed.getOrPut(block.id) { Placed() }, hints[block.id].orEmpty())
@@ -417,7 +428,6 @@ fun EditorScreen(id: String, isNew: Boolean, onBack: () -> Unit, onHistory: () -
                                 hasInstru = instru != null,
                                 onShare = { vm.doc?.let { shareTxt(context, it) } },
                                 onHistory = onHistory,
-                                onPure = { setPure(true) },
                                 onPickInstru = { pickInstru.launch(arrayOf("audio/*")) },
                                 onLinkInstru = { linkDialog = true },
                                 onRemoveInstru = { vm.setInstru(null) },
@@ -429,19 +439,38 @@ fun EditorScreen(id: String, isNew: Boolean, onBack: () -> Unit, onHistory: () -
                 }
             }
         }
-        // Sortie du mode pur : un bouton discret en haut à droite.
-        AnimatedVisibility(
-            pure,
-            Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.End)).padding(4.dp),
-            enter = scaleIn(MaterialTheme.motionScheme.defaultSpatialSpec()) + fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
-            exit = scaleOut(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
+        ToolsButton(
+            tools,
+            playing = audio.playing,
+            alert = status == SaveStatus.ERROR || status == SaveStatus.UNSAVED,
+            Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.End)).padding(8.dp),
         ) {
-            IconButton({ setPure(false) }) {
-                Icon(Icons.Rounded.CloseFullscreen, "Quitter le mode pur", tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
-            }
+            view.click()
+            if (!tools && audio.playing) audio.pause() else tools = !tools
         }
         PrompterOverlay(prompter, doc?.blocks.orEmpty(), audio) { prompter = false }
         if (linkDialog) InstruLinkDialog(onDismiss = { linkDialog = false }) { vm.setInstru(it); linkDialog = false }
+    }
+}
+
+/** Le seul bouton d'un texte ouvert : affiche ou range les outils, ou met en pause l'instru qui joue sans eux. Point rouge : sauvegarde en panne. */
+@Composable
+private fun ToolsButton(tools: Boolean, playing: Boolean, alert: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val motion = MaterialTheme.motionScheme
+    BadgedBox({ if (alert && !tools) Badge(Modifier.semantics { contentDescription = "Problème de sauvegarde" }) }, modifier) {
+        FilledTonalIconToggleButton(tools, { onClick() }, shapes = IconButtonDefaults.toggleableShapes()) {
+            AnimatedContent(
+                when {
+                    tools -> Icons.Rounded.Close to "Ranger les outils"
+                    playing -> Icons.Rounded.Pause to "Mettre l'instru en pause"
+                    else -> Icons.Rounded.Tune to "Afficher les outils"
+                },
+                transitionSpec = {
+                    scaleIn(motion.fastSpatialSpec(), 0.4f) + fadeIn(motion.fastEffectsSpec()) togetherWith scaleOut(motion.fastSpatialSpec(), 0.4f) + fadeOut(motion.fastEffectsSpec())
+                },
+                label = "outils",
+            ) { (icon, label) -> Icon(icon, label) }
+        }
     }
 }
 
@@ -451,7 +480,6 @@ private fun EditorMoreMenu(
     hasInstru: Boolean,
     onShare: () -> Unit,
     onHistory: () -> Unit,
-    onPure: () -> Unit,
     onPickInstru: () -> Unit,
     onLinkInstru: () -> Unit,
     onRemoveInstru: () -> Unit,
@@ -491,7 +519,6 @@ private fun EditorMoreMenu(
                 }
                 HorizontalDivider()
             }
-            DropdownMenuItem({ Text("Mode pur") }, { open = false; onPure() }, leadingIcon = { Icon(Icons.Rounded.CenterFocusStrong, null) })
             DropdownMenuItem({ Text("Historique des versions") }, { open = false; onHistory() }, leadingIcon = { Icon(Icons.Rounded.History, null) })
             DropdownMenuItem({ Text("Partager en .txt") }, { open = false; onShare() }, leadingIcon = { Icon(Icons.Rounded.Share, null) })
         }
@@ -499,16 +526,18 @@ private fun EditorMoreMenu(
 }
 
 @Composable
-private fun TitleField(vm: EditorViewModel, onTyped: () -> Unit) {
+private fun TitleField(vm: EditorViewModel, end: Dp, onTyped: () -> Unit) {
     val focus = remember { FocusRequester() }
     if (vm.focusBlock == TITLE) LaunchedEffect(Unit) {
         focus.requestFocus()
         vm.focusBlock = null
     }
+    // Ctrl+Z du clavier : le champ change sans passer par inputTransformation.
+    LaunchedEffect(vm) { snapshotFlow { vm.title.text.toString() }.drop(1).collect { vm.setTitle(it) } }
     val style = MaterialTheme.typography.headlineLarge.copy(color = MaterialTheme.colorScheme.onSurface)
     BasicTextField(
         state = vm.title,
-        modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 20.dp).focusRequester(focus),
+        modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = end, top = 8.dp, bottom = 20.dp).focusRequester(focus),
         // Pas de saut de ligne dans un titre : Entrée passe au premier bloc.
         inputTransformation = {
             val text = asCharSequence().toString()
@@ -516,10 +545,7 @@ private fun TitleField(vm: EditorViewModel, onTyped: () -> Unit) {
                 replace(0, length, text.replace('\n', ' ').trimEnd())
                 vm.focusFirstBlock()
             }
-            if (!asCharSequence().contentEquals(originalText)) {
-                vm.setTitle(asCharSequence().toString())
-                onTyped()
-            }
+            if (vm.setTitle(asCharSequence().toString())) onTyped()
         },
         textStyle = style,
         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
@@ -597,7 +623,7 @@ private fun ReorderableCollectionItemScope.BlockItem(
                 val field = vm.field(block)
                 BlockField(
                     field,
-                    { vm.setContent(block.id, it); onTyped() },
+                    { if (vm.setContent(block.id, it)) onTyped() },
                     Modifier.padding(end = 8.dp).focusRequester(focus),
                     rhymes = rhymes,
                     syllables = syllables,
@@ -681,6 +707,7 @@ private fun BlockMenu(block: BlockEntity, vm: EditorViewModel, onToggle: () -> U
             )
             if (onCue != null) DropdownMenuItem({ Text("Caler sur l'instru") }, { open = false; onCue() }, leadingIcon = { Icon(Icons.Rounded.Timer, null) })
             if (block.cueMs != null) DropdownMenuItem({ Text("Retirer le repère") }, { open = false; vm.setCue(block.id, null) }, leadingIcon = { Icon(Icons.Rounded.TimerOff, null) })
+            if (stanzas(block.content).size > 1) DropdownMenuItem({ Text("Découper aux lignes vides") }, { open = false; vm.split(block.id) }, leadingIcon = { Icon(Icons.Rounded.ContentCut, null) })
             DropdownMenuItem({ Text("Dupliquer") }, { open = false; vm.duplicate(block.id) }, leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) })
             DropdownMenuItem(
                 { Text(if (block.collapsed) "Déplier" else "Replier") },
@@ -723,6 +750,9 @@ fun BlockField(
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     val cursorMoved by rememberUpdatedState(onCursor)
     val scope = rememberCoroutineScope()
+    // Ctrl+Z du clavier : le champ change sans passer par inputTransformation.
+    val changed by rememberUpdatedState(onChange)
+    LaunchedEffect(state) { snapshotFlow { state.text.toString() }.drop(1).collect { changed(it) } }
     BasicTextField(
         state = state,
         // Un appui court (sans glisser) : une image plus tard, le champ a placé le curseur ; texte inchangé = mot touché.
@@ -739,7 +769,6 @@ fun BlockField(
                 }
             }
         },
-        // Appelé pour les frappes seulement (pas pour annuler/rétablir, qui modifient l'état directement).
         inputTransformation = { if (!asCharSequence().contentEquals(originalText)) onChange(asCharSequence().toString()) },
         textStyle = textStyle,
         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),

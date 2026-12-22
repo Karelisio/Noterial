@@ -1,5 +1,7 @@
 package io.karelisio.noterial.widget
 
+import androidx.annotation.VisibleForTesting
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.ui.platform.LocalView
 import io.karelisio.noterial.ui.confirm
 import android.os.Bundle
@@ -64,18 +66,29 @@ import java.util.UUID
 
 /** Saisie « Idée rapide » lancée par le widget : fenêtre transparente, clavier ouvert tout de suite. */
 class QuickIdeaActivity : ComponentActivity() {
+    @VisibleForTesting internal var field: TextFieldState? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContent {
             NoterialTheme {
-                QuickIdea(onDismiss = ::finish) { idea ->
-                    saveIdea(idea)
-                    Toast.makeText(this, "Idée rangée dans Vrac", Toast.LENGTH_SHORT).show()
-                    finish()
-                }
+                val field = rememberTextFieldState().also { field = it }
+                QuickIdea(field, onCancel = { this.field = null; finish() }, onClose = ::finish)
             }
         }
+    }
+
+    // Bouton, toucher à côté, retour, accueil, écran éteint : l'idée est gardée. Seul « Annuler » la jette.
+    override fun onStop() {
+        super.onStop()
+        if (isChangingConfigurations) return // la rotation garde le champ
+        field?.text?.toString()?.takeIf { it.isNotBlank() }?.let {
+            saveIdea(it)
+            Toast.makeText(this, "Idée rangée dans Vrac", Toast.LENGTH_SHORT).show()
+        }
+        field = null
+        finish()
     }
 }
 
@@ -93,8 +106,7 @@ private fun saveIdea(idea: String) {
 }
 
 @Composable
-private fun QuickIdea(onDismiss: () -> Unit, onSave: (String) -> Unit) {
-    val field = rememberTextFieldState()
+private fun QuickIdea(field: TextFieldState, onCancel: () -> Unit, onClose: () -> Unit) {
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val view = LocalView.current
@@ -108,7 +120,7 @@ private fun QuickIdea(onDismiss: () -> Unit, onSave: (String) -> Unit) {
         AnimatedVisibility(shown, enter = fadeIn(motion.defaultEffectsSpec())) {
             Box(
                 Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.4f))
-                    .clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Fermer", onClick = onDismiss),
+                    .clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Garder l'idée et fermer", onClick = onClose),
             )
         }
         AnimatedVisibility(
@@ -141,8 +153,8 @@ private fun QuickIdea(onDismiss: () -> Unit, onSave: (String) -> Unit) {
                         shape = MaterialTheme.shapes.large,
                     )
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                        TextButton(onDismiss) { Text("Annuler") }
-                        Button({ view.confirm(); onSave(field.text.toString()) }, enabled = field.text.isNotBlank()) { Text("Ranger dans Vrac") }
+                        TextButton(onCancel) { Text("Annuler") }
+                        Button({ view.confirm(); onClose() }, enabled = field.text.isNotBlank()) { Text("Ranger dans Vrac") }
                     }
                 }
             }

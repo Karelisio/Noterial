@@ -7,6 +7,7 @@ import androidx.room.Transaction
 import androidx.room.Update
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
+import java.util.UUID
 
 @Dao
 abstract class TextDao {
@@ -41,11 +42,11 @@ abstract class TextDao {
     @Query("SELECT t.title AS title, b.content AS content FROM blocks b JOIN texts t ON t.id = b.textId WHERE t.deletedAt IS NULL AND t.id != :id")
     abstract suspend fun otherBlocks(id: String): List<TitledBlock>
 
-    /** Uuid ColorNote des textes déjà importés, hors corbeille : un texte supprimé peut être réimporté. */
     /** Dernières instrus des autres textes (hors corbeille), la plus récemment modifiée d'abord. */
     @Query("SELECT instruUri AS uri, title, MAX(updatedAt) AS lastUsed FROM texts WHERE id != :id AND deletedAt IS NULL AND instruUri IS NOT NULL GROUP BY instruUri ORDER BY lastUsed DESC LIMIT :limit")
     abstract suspend fun recentInstrus(id: String, limit: Int): List<RecentInstru>
 
+    /** Uuid ColorNote des textes déjà importés, hors corbeille : un texte supprimé peut être réimporté. */
     @Query("SELECT colorNoteKey FROM texts WHERE colorNoteKey IS NOT NULL AND deletedAt IS NULL")
     abstract suspend fun colorNoteKeys(): List<String>
 
@@ -84,6 +85,15 @@ abstract class TextDao {
         insertBlocks(blocks.mapIndexed { i, b -> b.copy(textId = text.id, position = i) })
         deleteFts(text.id)
         insertFts(TextFts(text.id, text.title, blocks.joinToString("\n") { it.content }))
+    }
+
+    @Query("SELECT id FROM blocks WHERE id IN (:ids) AND textId != :textId")
+    protected abstract suspend fun takenBlocks(ids: List<String>, textId: String): List<String>
+
+    /** Blocs lus dans un fichier, prêts pour [save] : un id répété ou déjà pris par un autre texte est remplacé. */
+    suspend fun withFreeIds(textId: String, blocks: List<BlockEntity>): List<BlockEntity> {
+        val taken = takenBlocks(blocks.map { it.id }, textId).toHashSet()
+        return blocks.map { if (taken.add(it.id)) it else it.copy(id = UUID.randomUUID().toString()) }
     }
 
     @Transaction

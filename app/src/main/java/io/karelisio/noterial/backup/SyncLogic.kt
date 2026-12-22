@@ -41,50 +41,79 @@ fun gitBlobSha(bytes: ByteArray): String {
     return md.digest(bytes).joinToString("") { "%02x".format(it) }
 }
 
+/** Ce qu'il faut faire du fichier GitHub d'un texte avant d'envoyer. */
+enum class Incoming {
+    /** Rien de neuf sur GitHub : la version du téléphone peut partir. */
+    NONE,
+    /** Changé seulement ailleurs : la version GitHub remplace celle du téléphone. */
+    PULL,
+    /** Supprimé ailleurs, pas touché ici : corbeille. */
+    TRASH,
+    /** Changé des deux côtés (voir [winner]). */
+    CONFLICT,
+}
+
 /**
- * Ce que l'envoi fait d'un texte. [conflicts] : fichiers distants modifiés ailleurs depuis le dernier envoi,
- * à importer comme d'autres textes avant d'écrire par-dessus ou de les retirer.
+ * @param local sha du Markdown actuel, null si le texte est à la corbeille, supprimé ou inconnu ici
+ * @param base sha au dernier échange avec GitHub, null s'il n'y en a pas eu
+ * @param remote sha du fichier GitHub, null s'il n'existe plus
  */
-data class Plan(val upload: Boolean, val delete: String?, val conflicts: List<String>)
+fun incoming(local: String?, base: String?, remote: String?): Incoming = when {
+    remote == base || remote == local -> Incoming.NONE
+    remote == null -> if (local == base) Incoming.TRASH else Incoming.NONE // changé ici : renvoyé
+    local == null || local == base -> Incoming.PULL // une modification l'emporte sur une suppression
+    else -> Incoming.CONFLICT
+}
+
+/** Trop de fichiers disparus d'un coup (dépôt vidé ou recréé) : ce ne sont pas des suppressions faites dans Noterial, on renvoie tout. */
+fun wiped(missing: Int, known: Int, remoteTexts: Int) = missing > 0 && (remoteTexts == 0 || missing > 5 && missing * 2 > known)
+
+enum class Winner { LOCAL, REMOTE, BOTH }
+
+/** Conflit : seuls le titre et les paroles comptent (pas l'épingle ni un bloc replié). [base] null : ancienne version introuvable. */
+fun winner(base: Pair<TextEntity, List<BlockEntity>>?, local: Pair<TextEntity, List<BlockEntity>>, remote: Pair<TextEntity, List<BlockEntity>>): Winner {
+    fun writing(p: Pair<TextEntity, List<BlockEntity>>) = p.first.title to p.second.map { it.type to it.content }
+    val (l, r) = writing(local) to writing(remote)
+    val b = base?.let(::writing)
+    return when {
+        l == r || r == b -> Winner.LOCAL
+        l == b -> Winner.REMOTE
+        else -> Winner.BOTH
+    }
+}
+
+/** Envoi d'un texte : [upload] écrit le chemin voulu, [delete] retire l'ancien. */
+data class Plan(val upload: Boolean, val delete: String?)
 
 /**
  * @param desired chemin voulu, null si le texte est à la corbeille ou supprimé
  * @param localSha sha du Markdown actuel, null si supprimé
- * @param storedPath / [storedSha] dernier envoi connu (colonnes de `sync`)
+ * @param storedPath fichier actuel du texte sur GitHub, s'il est connu
  * @param remote arbre distant actuel : chemin → sha
  */
-fun plan(desired: String?, localSha: String?, storedPath: String?, storedSha: String?, remote: Map<String, String>): Plan {
-    val atStored = storedPath?.let(remote::get)
-    val atDesired = desired?.let(remote::get)
-    return Plan(
-        upload = desired != null && atDesired != localSha,
-        delete = storedPath?.takeIf { it != desired && atStored != null },
-        conflicts = listOfNotNull(
-            // Modifié ailleurs : le fichier existe encore mais n'est plus celui qu'on a envoyé
-            // (sauf s'il est déjà le texte local : envoi abouti dont le suivi n'a pas été noté).
-            storedPath.takeIf { atStored != null && atStored != storedSha && atStored != localSha },
-            // Un autre contenu occupe déjà le chemin voulu (dépôt non fusionné, autre téléphone…).
-            desired.takeIf { desired != storedPath && atDesired != null && atDesired != localSha },
-        ),
-    )
-}
+fun plan(desired: String?, localSha: String?, storedPath: String?, remote: Map<String, String>) = Plan(
+    upload = desired != null && remote[desired] != localSha,
+    delete = storedPath?.takeIf { it != desired && it in remote },
+)
 
-enum class Merge { IMPORT, COPY, SAME }
+/** Échange des mémos d'un texte, par nom de fichier (un mémo ne change jamais). */
+data class MemoPlan(val upload: Set<String>, val download: Set<String>, val deleteLocal: Set<String>, val deleteRemote: Set<String>)
 
-/** Fusion d'un texte trouvé dans un dépôt : id inconnu → importé, identique → rien, différent → les deux gardés. */
-fun merge(localMarkdown: String?, remoteMarkdown: String) = when (localMarkdown) {
-    null -> Merge.IMPORT
-    remoteMarkdown -> Merge.SAME
-    else -> Merge.COPY
-}
+/** @param here mémos du téléphone dont le bloc existe, @param there ceux de GitHub, @param known présents des deux côtés au dernier échange */
+fun memoPlan(here: Set<String>, there: Set<String>, known: Set<String>, blockIds: Set<String>) = MemoPlan(
+    upload = here - there - known,
+    download = (there - here - known).filterTo(HashSet()) { it.substringBeforeLast('_') in blockIds },
+    deleteLocal = (here intersect known) - there,
+    deleteRemote = (there intersect known) - here,
+)
 
 private val copyDate = DateTimeFormatter.ofPattern("d MMM yyyy 'à' HH:mm", Locale.FRENCH)
 
-/** La version GitHub devient un nouveau texte « Titre (version GitHub du …) » avec de nouveaux id. */
-fun githubCopy(text: TextEntity, blocks: List<BlockEntity>, now: Long, zone: ZoneId = ZoneId.systemDefault()): Pair<TextEntity, List<BlockEntity>> {
+/** L'autre version ([origin] : d'où elle vient) devient un nouveau texte « Titre (version GitHub du …) » avec de nouveaux id. */
+fun otherVersion(text: TextEntity, blocks: List<BlockEntity>, now: Long, zone: ZoneId = ZoneId.systemDefault(), origin: String = "GitHub"): Pair<TextEntity, List<BlockEntity>> {
     val id = UUID.randomUUID().toString()
     val date = copyDate.format(Instant.ofEpochMilli(text.updatedAt).atZone(zone))
-    val title = "${text.title.ifBlank { "Sans titre" }} (version GitHub du $date)"
+    val title = "${text.title.ifBlank { "Sans titre" }} (version $origin du $date)"
     return text.copy(id = id, title = title, updatedAt = now, deletedAt = null) to
         blocks.map { it.copy(id = UUID.randomUUID().toString(), textId = id) }
 }

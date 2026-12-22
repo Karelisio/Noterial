@@ -2,7 +2,6 @@ package io.karelisio.noterial.backup
 
 import io.karelisio.noterial.data.BlockEntity
 import io.karelisio.noterial.data.TextEntity
-import io.karelisio.noterial.markdown.MarkdownCodec
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -37,10 +36,9 @@ class SyncLogicTest {
         val old = textPath(text)
         val new = textPath(text.copy(title = "Minuit sur le quai"))
         assertEquals("minuit-sur-le-quai-3f2a9c1e.md", new)
-        val p = plan(new, "sha-new", old, "sha-old", mapOf(old to "sha-old"))
+        val p = plan(new, "sha-new", old, mapOf(old to "sha-old"))
         assertTrue(p.upload)
         assertEquals(old, p.delete)
-        assertTrue(p.conflicts.isEmpty())
     }
 
     @Test
@@ -49,69 +47,69 @@ class SyncLogicTest {
         assertEquals("ce013625030ba8dba906f756967f9e9ca394464a", gitBlobSha("hello\n".toByteArray()))
     }
 
-    // --- envoi et conflits ---
+    // --- réception ---
 
     @Test
-    fun unchangedTextIsNotSent() {
-        val p = plan("a.md", "s1", "a.md", "s1", mapOf("a.md" to "s1"))
-        assertEquals(Plan(upload = false, delete = null, conflicts = emptyList()), p)
+    fun whoChangedDecides() {
+        assertEquals(Incoming.NONE, incoming("s1", "s1", "s1"))
+        assertEquals(Incoming.NONE, incoming("s2", "s1", "s1")) // changé ici : à envoyer
+        assertEquals(Incoming.PULL, incoming("s1", "s1", "s2")) // changé ailleurs
+        assertEquals(Incoming.PULL, incoming(null, null, "s1")) // nouveau texte
+        assertEquals(Incoming.CONFLICT, incoming("s2", "s1", "s3"))
+        assertEquals(Incoming.NONE, incoming("s2", "s1", "s2")) // envoyé, mais appli tuée avant de le noter
     }
 
     @Test
-    fun localChangeIsSent() {
-        val p = plan("a.md", "s2", "a.md", "s1", mapOf("a.md" to "s1"))
-        assertEquals(Plan(upload = true, delete = null, conflicts = emptyList()), p)
+    fun aChangeBeatsADeletion() {
+        assertEquals(Incoming.TRASH, incoming("s1", "s1", null))
+        assertEquals(Incoming.NONE, incoming("s2", "s1", null)) // changé ici, supprimé ailleurs : renvoyé
+        assertEquals(Incoming.PULL, incoming(null, "s1", "s2")) // supprimé ici, changé ailleurs : revient
+        assertEquals(Incoming.NONE, incoming(null, "s1", "s1")) // supprimé ici : à retirer
     }
 
     @Test
-    fun remoteChangedSinceLastSendKeepsBothVersions() {
-        // Le fichier distant n'est plus celui envoyé : il est importé (conflit) avant d'envoyer la version locale.
-        val p = plan("a.md", "s2", "a.md", "s1", mapOf("a.md" to "s-github"))
-        assertEquals(listOf("a.md"), p.conflicts)
-        assertTrue(p.upload)
+    fun emptiedRepoIsNotADeletion() {
+        assertTrue(wiped(missing = 3, known = 3, remoteTexts = 0))
+        assertTrue(wiped(missing = 40, known = 50, remoteTexts = 10))
+        assertFalse(wiped(missing = 2, known = 10, remoteTexts = 8))
+        assertFalse(wiped(missing = 0, known = 0, remoteTexts = 0))
     }
 
     @Test
-    fun trashedTextIsRemovedUnlessChangedOnGitHub() {
-        assertEquals(Plan(false, "a.md", emptyList()), plan(null, null, "a.md", "s1", mapOf("a.md" to "s1")))
-        assertEquals(Plan(false, "a.md", listOf("a.md")), plan(null, null, "a.md", "s1", mapOf("a.md" to "s-github")))
-        assertEquals(Plan(false, null, emptyList()), plan(null, null, "a.md", "s1", emptyMap()))
+    fun onlyWordsMakeAConflict() {
+        val base = text to listOf(BlockEntity("b1", text.id, "COUPLET", 0, "Je trace ma route entre deux lampadaires"))
+        val pinned = base.copy(first = text.copy(pinned = true))
+        fun words(s: String) = base.copy(second = base.second.map { it.copy(content = s) })
+        assertEquals(Winner.LOCAL, winner(null, base, pinned))
+        assertEquals(Winner.REMOTE, winner(base, pinned, words("Le bitume répond")))
+        assertEquals(Winner.LOCAL, winner(base, words("Le bitume répond"), pinned))
+        assertEquals(Winner.BOTH, winner(base, words("Le bitume répond"), words("À chaque pas")))
+        assertEquals(Winner.BOTH, winner(null, base, words("À chaque pas")))
+    }
+
+    // --- envoi ---
+
+    @Test
+    fun plans() {
+        assertEquals(Plan(false, null), plan("a.md", "s1", "a.md", mapOf("a.md" to "s1")))
+        assertEquals(Plan(true, null), plan("a.md", "s2", "a.md", mapOf("a.md" to "s1")))
+        assertEquals(Plan(true, null), plan("a.md", "s1", null, emptyMap()))
+        assertEquals(Plan(false, "a.md"), plan(null, null, "a.md", mapOf("a.md" to "s1")))
+        assertEquals(Plan(false, null), plan(null, null, "a.md", emptyMap()))
     }
 
     @Test
-    fun neverSentTextOverAnUnknownFileIsAConflict() {
-        assertEquals(listOf("a.md"), plan("a.md", "s1", null, null, mapOf("a.md" to "other")).conflicts)
-        assertEquals(Plan(false, null, emptyList()), plan("a.md", "s1", null, null, mapOf("a.md" to "s1")))
-        assertEquals(Plan(true, null, emptyList()), plan("a.md", "s1", null, null, emptyMap()))
+    fun memoPlans() {
+        val blocks = setOf("b1")
+        assertEquals(MemoPlan(setOf("b1_1"), setOf("b1_2"), emptySet(), emptySet()), memoPlan(setOf("b1_1"), setOf("b1_2"), emptySet(), blocks))
+        assertEquals(MemoPlan(emptySet(), emptySet(), setOf("b1_1"), setOf("b1_2")), memoPlan(setOf("b1_1"), setOf("b1_2"), setOf("b1_1", "b1_2"), blocks))
+        assertEquals(MemoPlan(emptySet(), emptySet(), emptySet(), emptySet()), memoPlan(emptySet(), setOf("disparu_1"), emptySet(), blocks))
     }
 
     @Test
-    fun sentButUnrecordedIsNotAConflict() {
-        // Appli tuée entre l'avancée de la branche et le suivi : GitHub a déjà le texte local.
-        assertEquals(Plan(false, null, emptyList()), plan("a.md", "s2", "a.md", "s1", mapOf("a.md" to "s2")))
-    }
-
-    @Test
-    fun fileDeletedOnGitHubIsSentAgain() {
-        assertEquals(Plan(true, null, emptyList()), plan("a.md", "s1", "a.md", "s1", emptyMap()))
-    }
-
-    // --- fusion à la connexion d'un dépôt ---
-
-    @Test
-    fun mergeWithExistingRepo() {
-        val blocks = listOf(BlockEntity("b1", text.id, "COUPLET", 0, "Je trace ma route entre deux lampadaires"))
-        val md = MarkdownCodec.encode(text, blocks)
-        val edited = MarkdownCodec.encode(text, blocks.map { it.copy(content = it.content + "\nLe bitume répond à chaque pas") })
-        assertEquals(Merge.IMPORT, merge(null, md))
-        assertEquals(Merge.SAME, merge(md, md))
-        assertEquals(Merge.COPY, merge(md, edited))
-    }
-
-    @Test
-    fun githubCopyIsANewTextWithNewIds() {
+    fun otherVersionIsANewTextWithNewIds() {
         val blocks = listOf(BlockEntity("b1", text.id, "REFRAIN", 0, "On compte les étoiles sur les toits"))
-        val (copy, copyBlocks) = githubCopy(text, blocks, now = 1_800_000_000_000, zone = ZoneOffset.UTC)
+        val (copy, copyBlocks) = otherVersion(text, blocks, now = 1_800_000_000_000, zone = ZoneOffset.UTC)
         assertNotEquals(text.id, copy.id)
         assertEquals("Néons à l'aube (version GitHub du 14 nov. 2023 à 22:13)", copy.title)
         assertNull(copy.deletedAt)

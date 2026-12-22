@@ -52,9 +52,9 @@ object MarkdownCodec {
             folder = meta["folder"].orEmpty(),
             color = meta["color"]?.toIntOrNull()?.coerceIn(0, 8) ?: 0,
             pinned = meta["pinned"] == "true",
-            createdAt = meta["created"]?.let { Instant.parse(it).toEpochMilli() } ?: now,
-            updatedAt = meta["updated"]?.let { Instant.parse(it).toEpochMilli() } ?: now,
-            archivedAt = meta["archived"]?.let { Instant.parse(it).toEpochMilli() },
+            createdAt = meta["created"]?.let(::instant) ?: now,
+            updatedAt = meta["updated"]?.let(::instant) ?: now,
+            archivedAt = meta["archived"]?.let(::instant),
             colorNoteKey = meta["colornote"]?.takeIf { it.isNotEmpty() },
             instruUri = meta["instru"]?.takeIf(::isYouTube),
             bpm = meta["bpm"]?.toIntOrNull(),
@@ -63,6 +63,9 @@ object MarkdownCodec {
         var body = lines.drop(end + 1)
         if (body.lastOrNull() == "") body = body.dropLast(1) // saut de ligne final
         val starts = body.indices.filter { heading.matches(body[it]) }
+        // Lignes écrites à la main avant le premier titre de bloc (ou sans aucun titre) : gardées dans un bloc Vrac.
+        val loose = body.take(starts.firstOrNull() ?: body.size).joinToString("\n").trim('\n')
+            .takeIf { it.isNotBlank() }?.let { BlockEntity(UUID.randomUUID().toString(), id, BlockType.VRAC.name, 0, it) }
         val blocks = starts.mapIndexed { n, start ->
             val m = heading.find(body[start])!!.groupValues
             val flags = m[3].split(' ')
@@ -79,7 +82,7 @@ object MarkdownCodec {
                 cueMs = flags.firstNotNullOfOrNull { it.removePrefix("cue=").takeIf { v -> v != it }?.toLongOrNull() },
             )
         }
-        return text to blocks
+        return text to if (loose == null) blocks else (listOf(loose) + blocks).mapIndexed { i, b -> b.copy(position = i) }
     }
 
     /** Export .txt : titre, puis chaque bloc sous son libellé entre crochets. */
@@ -88,6 +91,8 @@ object MarkdownCodec {
         append(blocks.sortedBy { it.position }.joinToString("\n\n") { "[${blockLabel(it.type)}]\n${it.content.trimEnd()}" })
         append("\n")
     }
+
+    private fun instant(s: String) = runCatching { Instant.parse(s).toEpochMilli() }.getOrNull()
 
     private fun quote(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r") + "\""
 

@@ -43,7 +43,11 @@ android {
         compose = true
         buildConfig = true
     }
+
+    testOptions.unitTests.isIncludeAndroidResources = true
 }
+
+ksp { arg("room.schemaLocation", "$projectDir/schemas") }
 
 kotlin {
     compilerOptions {
@@ -79,5 +83,6 @@ dependencies {
     implementation(libs.glance.appwidget)
     debugImplementation(libs.compose.ui.tooling)
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric) // base Room, synchro et éditeur testés sans téléphone
     testImplementation(libs.org.json) // org.json d'Android n'existe pas sur la JVM des tests
 }
