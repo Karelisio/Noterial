@@ -1,103 +1,111 @@
-# Graph Report - Noterial  (2026-12-16)
+# Graph Report - Noterial  (2026-12-22)
 
 ## Corpus Check
-- 70 files · ~48,329 words
+- 77 files · ~54,874 words
 - Verdict: corpus is large enough that graph structure adds value.
-- Unclassified: 25 file(s) not represented in the graph (top: .xml 16, (none) 4, .pro 1)
-- WARNING: 25 of 95 files seen (26%) have no supported extractor and are missing from this graph entirely. It may look complete while representing only part of the codebase.
+- Unclassified: 26 file(s) not represented in the graph (top: .xml 16, (none) 4, .properties 2)
+- WARNING: 26 of 103 files seen (25%) have no supported extractor and are missing from this graph entirely. It may look complete while representing only part of the codebase.
 
 ## Summary
-- 1365 nodes · 3717 edges · 54 communities (28 shown, 26 thin omitted)
-- Extraction: 97% EXTRACTED · 3% INFERRED · 0% AMBIGUOUS · INFERRED: 129 edges (avg confidence: 0.85)
+- 1493 nodes · 4053 edges · 62 communities (37 shown, 25 thin omitted)
+- Extraction: 97% EXTRACTED · 3% INFERRED · 0% AMBIGUOUS · INFERRED: 138 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `a221e0c2`
+- Built from commit: `14d4df2e`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
 - MainActivity.kt
 - steps
-- ColorNoteImportFlow
+- Result
 - CLAUDE.md
 - Noterial
 - BackupUi.kt
-- EditorViewModel
+- EditorViewModel.kt
 - SyncLogic.kt
-- Theme.kt
-- SyncLogicTest.kt
+- isYouTube
 - TextDao
 - rememberReducedMotion
-- ShareInstruScreen
+- RhymeEngineTest
 - Backup.kt
+- EditorViewModelTest.kt
 - RhymeWave.kt
 - ColorNoteImport
 - .push
 - Backup
-- GitHub.kt
-- UpdateSheet
+- Permissions.kt
+- RhymeEngine
 - YouTubePlayer.kt
 - Rature.kt
+- .encode
 - TextEntity
-- Entities.kt
 - BeatMeter
-- IdeaWidget.kt
 - AudioViewModel.kt
-- HistoryScreen.kt
-- AppGraph
+- RhymeUi.kt
+- SyncTest
 - InstruService
-- .items
-- Intent
-- BackupDao
-- AudioLogic.kt
-- .check
+- .analyze
 - Updater.kt
-- MorphingBadge
-- AudioLogicTest
+- AppGraph
+- AudioLogic.kt
+- Composable
+- ShareInstruScreen.kt
+- AppPermission
+- endWords
+- assertequals
+- YouTubeMiniPlayer
+- MigrationTest.kt
+- seekTo
+- IdeaContent
+- SaveStatus
+- Changelog
+- Winner
 - Recorder
 - DiffView
+- Common.kt
+- Page
+- InstruBar
+- RhymeQuality
+- EditorScreen
 
 ## God Nodes (most connected - your core abstractions)
-1. `Backup` - 43 edges
-2. `EditorViewModel` - 39 edges
-3. `TextEntity` - 36 edges
-4. `BlockEntity` - 33 edges
-5. `TextDao` - 30 edges
-6. `AppGraph` - 26 edges
-7. `EditorScreen()` - 25 edges
+1. `Backup` - 56 edges
+2. `TextEntity` - 45 edges
+3. `BlockEntity` - 42 edges
+4. `TextDao` - 32 edges
+5. `AppGraph` - 29 edges
+6. `EditorScreen()` - 26 edges
+7. `BackupDao` - 26 edges
 8. `ColorNoteImport` - 25 edges
-9. `rememberReducedMotion()` - 23 edges
-10. `BackupDao` - 21 edges
+9. `SyncTest` - 24 edges
+10. `rememberReducedMotion()` - 23 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `EditorScreen()` --calls--> `EditorViewModel`  [INFERRED]
   app/src/main/java/io/karelisio/noterial/ui/editor/EditorScreen.kt → app/src/main/java/io/karelisio/noterial/ui/editor/EditorViewModel.kt
-- `InstruBar()` --calls--> `formatDuration()`  [INFERRED]
-  app/src/main/java/io/karelisio/noterial/audio/InstruBar.kt → app/src/main/java/io/karelisio/noterial/audio/AudioLogic.kt
-- `Lexique` --calls--> `Phonetizer`  [INFERRED]
-  app/src/main/java/io/karelisio/noterial/rhyme/Lexique.kt → app/src/main/java/io/karelisio/noterial/rhyme/Phonetizer.kt
-- `MemoRow()` --references--> `Memo`  [EXTRACTED]
-  app/src/main/java/io/karelisio/noterial/audio/MemoUi.kt → app/src/main/java/io/karelisio/noterial/audio/AudioLogic.kt
-- `EmptyIllustration()` --calls--> `MorphShape`  [INFERRED]
-  app/src/main/java/io/karelisio/noterial/ui/Common.kt → app/src/main/java/io/karelisio/noterial/ui/Permissions.kt
+- `EditorScreen()` --calls--> `RhymeBar()`  [INFERRED]
+  app/src/main/java/io/karelisio/noterial/ui/editor/EditorScreen.kt → app/src/main/java/io/karelisio/noterial/ui/editor/RhymeUi.kt
+- `EditorScreen()` --calls--> `rhymeColors()`  [INFERRED]
+  app/src/main/java/io/karelisio/noterial/ui/editor/EditorScreen.kt → app/src/main/java/io/karelisio/noterial/ui/editor/RhymeUi.kt
+- `EditorScreen()` --calls--> `Placed`  [INFERRED]
+  app/src/main/java/io/karelisio/noterial/ui/editor/EditorScreen.kt → app/src/main/java/io/karelisio/noterial/ui/editor/RhymeWave.kt
+- `EditorScreen()` --calls--> `RhymeWave`  [INFERRED]
+  app/src/main/java/io/karelisio/noterial/ui/editor/EditorScreen.kt → app/src/main/java/io/karelisio/noterial/ui/editor/RhymeWave.kt
 
 ## Import Cycles
 - None detected.
 
-## Communities (54 total, 26 thin omitted)
+## Communities (62 total, 25 thin omitted)
 
 ### Community 0 - "MainActivity.kt"
-Cohesion: 0.09
-Nodes (8): BackupConnect, Editor, ImportColorNote, MainActivity, NoterialNav(), ShareInstru, VersionHistory, SettingsScreen()
+Cohesion: 0.05
+Nodes (20): Busy(), ColorNoteImportFlow(), ColorNoteImportScreen(), Panel(), PasswordDialog(), BackupConnect, Editor, ImportColorNote (+12 more)
 
 ### Community 1 - "steps"
-Cohesion: 0.06
-Nodes (29): runs-on, steps, concurrency, group, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD, ANDROID_KEYSTORE_PASSWORD, GH_TOKEN (+21 more)
-
-### Community 2 - "ColorNoteImportFlow"
-Cohesion: 0.12
-Nodes (13): Busy(), ColorNoteImportFlow(), ColorNoteImportScreen(), ColorNoteImportViewModel, ImportState, AskPassword, Done, Failed (+5 more)
+Cohesion: 0.05
+Nodes (39): env, runs-on, steps, concurrency, group, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD, ANDROID_KEYSTORE_PASSWORD (+31 more)
 
 ### Community 4 - "CLAUDE.md"
 Cohesion: 0.29
@@ -108,116 +116,156 @@ Cohesion: 0.33
 Nodes (5): Choix faits quand la demande laissait le choix, Guide pour un ami, Licences, Noterial, Étapes manuelles (mainteneur)
 
 ### Community 7 - "BackupUi.kt"
-Cohesion: 0.09
-Nodes (27): BackupSettings(), BusyButton(), ChooseStep(), clearText(), ConnectStep, CHOOSE, PASTE, RECOVER (+19 more)
+Cohesion: 0.07
+Nodes (26): BackupSettings(), BusyButton(), ChooseStep(), clearText(), ConnectStep, CHOOSE, PASTE, RECOVER (+18 more)
 
-### Community 8 - "EditorViewModel"
-Cohesion: 0.05
-Nodes (13): BlockType, COUPLET, INTRO, OUTRO, PONT, REFRAIN, VRAC, Doc (+5 more)
+### Community 8 - "EditorViewModel.kt"
+Cohesion: 0.07
+Nodes (35): BlockType, COUPLET, INTRO, OUTRO, PONT, REFRAIN, VRAC, addAfter() (+27 more)
 
 ### Community 12 - "SyncLogic.kt"
-Cohesion: 0.14
-Nodes (11): folderName(), Merge, merge(), COPY, IMPORT, SAME, Plan, plan() (+3 more)
+Cohesion: 0.12
+Nodes (15): folderName(), Incoming, incoming(), CONFLICT, NONE, PULL, TRASH, MemoPlan (+7 more)
 
-### Community 14 - "SyncLogicTest.kt"
-Cohesion: 0.07
-Nodes (21): hasMorphe(), openYouTube(), youTubeId(), youTubeLink(), youTubeWatchUrl(), MiniPlayer(), YouTubeMiniPlayer(), endWords() (+13 more)
+### Community 14 - "isYouTube"
+Cohesion: 0.24
+Nodes (7): hasMorphe(), isYouTube(), openYouTube(), youTubeId(), youTubeLink(), youTubeWatchUrl(), YouTubeTest
 
 ### Community 15 - "TextDao"
-Cohesion: 0.13
-Nodes (3): LibraryItem, RecentInstru, TextDao
+Cohesion: 0.05
+Nodes (10): BackupDao, LibraryItem, MemoSyncEntity, RecentInstru, SyncEntity, TextFts, TitledBlock, VersionEntity (+2 more)
 
 ### Community 16 - "rememberReducedMotion"
-Cohesion: 0.06
-Nodes (25): ftsQuery(), cascade(), EmptyIllustration(), EmptyState(), rememberReducedMotion(), SaveStatus, ERROR, PENDING (+17 more)
-
-### Community 17 - "ShareInstruScreen"
-Cohesion: 0.40
-Nodes (3): copyInstru(), displayName(), ShareInstruScreen()
-
-### Community 18 - "Backup.kt"
 Cohesion: 0.08
-Nodes (3): BackupWorker, RemoteScan, RemoteText
+Nodes (12): ftsQuery(), LibraryScreen(), SectionLabel(), SelectionBar(), SortMenu(), LibraryViewModel, Sort, COLOR (+4 more)
 
 ### Community 21 - "RhymeWave.kt"
-Cohesion: 0.06
-Nodes (25): isVowelLetter(), Phonetizer, rules(), syllableCount(), Analysis, Rhyme, RhymeEngine, RhymeQuality (+17 more)
+Cohesion: 0.13
+Nodes (5): drawWave(), Placed, RhymeWave, RhymeWaveOverlay(), wordCenters()
 
 ### Community 23 - "ColorNoteImport"
-Cohesion: 0.07
-Nodes (9): ColorNoteImport, Failure, Note, Reason, DAMAGED, NOT_COLORNOTE, WRONG_PASSWORD, Result (+1 more)
+Cohesion: 0.06
+Nodes (16): ColorNoteImport, Failure, Note, Reason, DAMAGED, NOT_COLORNOTE, WRONG_PASSWORD, ColorNoteImportViewModel (+8 more)
 
-### Community 29 - "UpdateSheet"
-Cohesion: 0.24
-Nodes (7): AboutScreen(), lexiqueCredit(), Actions(), Changelog(), inline(), UpdateCheckItem(), UpdateSheet()
+### Community 25 - "Backup"
+Cohesion: 0.13
+Nodes (3): Backup, BackupState, TokenCipher
+
+### Community 27 - "Permissions.kt"
+Cohesion: 0.15
+Nodes (5): AnimatedCheck(), MorphingBadge(), MorphShape, PermissionAction(), PermissionsScreen()
 
 ### Community 30 - "YouTubePlayer.kt"
-Cohesion: 0.07
-Nodes (7): click(), confirm(), grab(), haptic(), OnChange(), reject(), tick()
+Cohesion: 0.09
+Nodes (6): click(), confirm(), grab(), haptic(), reject(), tick()
 
-### Community 32 - "TextEntity"
+### Community 32 - ".encode"
+Cohesion: 0.24
+Nodes (3): MarkdownCodec, plain(), MarkdownCodecTest
+
+### Community 33 - "TextEntity"
 Cohesion: 0.17
-Nodes (10): Prompter(), PrompterOverlay(), isYouTube(), githubCopy(), BlockEntity, blockLabel(), TextEntity, MarkdownCodec (+2 more)
+Nodes (10): Prompter(), PrompterOverlay(), RemoteText, otherVersion(), winner(), BlockEntity, blockLabel(), TextEntity (+2 more)
 
-### Community 33 - "Entities.kt"
-Cohesion: 0.15
-Nodes (5): SyncEntity, TextFts, TitledBlock, VersionEntity, NoterialDb
+### Community 39 - "SyncTest"
+Cohesion: 0.17
+Nodes (4): memoDir(), memosDir(), FakeGitHub, SyncTest
 
-### Community 35 - "IdeaWidget.kt"
-Cohesion: 0.08
-Nodes (4): IdeaContent(), IdeaWidget, IdeaWidgetReceiver, TextRow()
+### Community 41 - ".analyze"
+Cohesion: 0.27
+Nodes (5): Lexique, isVowelLetter(), Phonetizer, rules(), syllableCount()
 
-### Community 36 - "AudioViewModel.kt"
-Cohesion: 0.08
-Nodes (10): applyLoop(), attachYouTube(), js(), nextLoopStep(), pause(), play(), pollYouTube(), seekTo() (+2 more)
-
-### Community 39 - "AppGraph"
-Cohesion: 0.12
-Nodes (3): deleteOrphanMemos(), NoterialApp, Lexique
-
-### Community 42 - "Intent"
-Cohesion: 0.22
-Nodes (11): Release, Updater, UpdateState, Available, Checking, Downloading, Failed, Idle (+3 more)
+### Community 42 - "Updater.kt"
+Cohesion: 0.05
+Nodes (24): AboutScreen(), lexiqueCredit(), OnChange(), checkDue(), compareVersions(), parseRelease(), Release, Updater (+16 more)
 
 ### Community 44 - "AudioLogic.kt"
-Cohesion: 0.13
-Nodes (11): formatSpeed(), Memo, memoDir(), memoFile(), memosOf(), snapSpeed(), tapTempo(), changeSpeed() (+3 more)
+Cohesion: 0.16
+Nodes (7): AbLoop, formatSpeed(), Memo, memoFile(), memosOf(), tapTempo(), AudioLogicTest
 
-### Community 47 - ".check"
-Cohesion: 0.27
-Nodes (4): checkDue(), compareVersions(), parseRelease(), UpdaterTest
+### Community 46 - "Composable"
+Cohesion: 0.28
+Nodes (8): Rhyme, RhymeBar(), RhymeChip(), rhymeColors(), rhymeHighlights(), RhymeSheet(), rhymesOf(), SyllableGutter()
 
-### Community 49 - "MorphingBadge"
-Cohesion: 0.06
-Nodes (25): playerView(), Hero(), OnboardingScreen(), Page, BATTERY, COPY, GITHUB, IMPORT (+17 more)
+### Community 49 - "AppPermission"
+Cohesion: 0.19
+Nodes (7): AppPermission, BATTERY, INSTALL, MIC, NOTIFICATIONS, PermissionsState, rememberPermissions()
 
-### Community 51 - "Recorder"
+### Community 50 - "endWords"
+Cohesion: 0.35
+Nodes (5): endWords(), repeatedEnds(), rhymePairs(), usedElsewhere(), RepeatsTest
+
+### Community 51 - "assertequals"
+Cohesion: 0.07
+Nodes (10): History, DiffKind, ADDED, REMOVED, SAME, DiffLine, lineDiff(), HistoryTest (+2 more)
+
+### Community 52 - "YouTubeMiniPlayer"
+Cohesion: 0.32
+Nodes (3): MiniPlayer(), playerView(), YouTubeMiniPlayer()
+
+### Community 54 - "seekTo"
+Cohesion: 0.33
+Nodes (9): applyLoop(), js(), nextLoopStep(), pause(), play(), pollYouTube(), seekTo(), setInstru() (+1 more)
+
+### Community 55 - "IdeaContent"
+Cohesion: 0.24
+Nodes (4): IdeaContent(), IdeaWidget, IdeaWidgetReceiver, TextRow()
+
+### Community 56 - "SaveStatus"
+Cohesion: 0.29
+Nodes (7): SaveStatus, ERROR, PENDING, SAVED, SENT, SYNCING, UNSAVED
+
+### Community 57 - "Changelog"
+Cohesion: 0.40
+Nodes (4): 1.4.0, 1.5.0, 1.6.0, Changelog
+
+### Community 58 - "Winner"
 Cohesion: 0.50
+Nodes (4): Winner, BOTH, LOCAL, REMOTE
+
+### Community 59 - "Recorder"
+Cohesion: 0.47
 Nodes (6): formatDuration(), BlockMemos(), Elapsed(), MemoRow(), Recorder(), RecordingDot()
 
 ### Community 60 - "DiffView"
-Cohesion: 0.36
-Nodes (7): DiffView(), formatDate(), HistoryScreen(), Legend(), plain(), Quad, VersionCard()
+Cohesion: 0.17
+Nodes (9): Item, gitBlobSha(), EditorViewModel, DiffView(), formatDate(), HistoryScreen(), Legend(), Quad (+1 more)
+
+### Community 61 - "Common.kt"
+Cohesion: 0.14
+Nodes (6): cascade(), EmptyIllustration(), EmptyState(), rememberReducedMotion(), SaveStatusChip(), sharedContainer()
+
+### Community 62 - "Page"
+Cohesion: 0.22
+Nodes (9): Page, BATTERY, COPY, GITHUB, IMPORT, INSTALL, INTRO, MIC (+1 more)
+
+### Community 63 - "InstruBar"
+Cohesion: 0.32
+Nodes (5): snapSpeed(), changeSpeed(), InstruBar(), InstruMenu(), TapTempo()
+
+### Community 66 - "RhymeQuality"
+Cohesion: 0.33
+Nodes (5): Analysis, RhymeQuality, ASSONANCE, RICHE, SUFFISANTE
 
 ## Knowledge Gaps
-- **48 isolated node(s):** `Checking`, `Idle`, `UpToDate`, `Idle`, `Reading` (+43 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 403 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **26 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **54 isolated node(s):** `Idle`, `Reading`, `Checking`, `Idle`, `UpToDate` (+49 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 426 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **25 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `AppGraph` connect `HistoryScreen.kt` to `IdeaWidget.kt`, `Prompter.kt`, `EditorScreen.kt`, `BackupUi.kt`, `AppGraph`, `EditorViewModel`, `BackupDao`, `AudioLogic.kt`, `ColorNoteImportUi.kt`, `Onboarding.kt`, `TextDao`, `rememberReducedMotion`, `Updater.kt`, `Backup.kt`, `Permissions.kt`, `QuickIdeaActivity.kt`, `InstruBar.kt`, `YouTubePlayer.kt`?**
-  _High betweenness centrality (0.083) - this node is a cross-community bridge._
-- **Are the 2 inferred relationships involving `EditorViewModel` (e.g. with `EditorScreen()` and `History`) actually correct?**
-  _`EditorViewModel` has 2 INFERRED edges - model-reasoned connections that need verification._
-- **What connects `Checking`, `Idle`, `UpToDate` to the rest of the system?**
-  _48 weakly-connected nodes found - possible documentation gaps or missing edges._
+- **Why does `AppGraph` connect `ShareInstruScreen.kt` to `LibraryScreen.kt`, `EditorScreen.kt`, `BackupUi.kt`, `EditorViewModel.kt`, `TextDao`, `rememberReducedMotion`, `Backup.kt`, `EditorViewModelTest.kt`, `Permissions.kt`, `YouTubePlayer.kt`, `IdeaWidget.kt`, `RhymeUi.kt`, `HistoryScreen.kt`, `SyncTest`, `.analyze`, `Updater.kt`, `AppGraph`, `AudioLogic.kt`, `ColorNoteImportUi.kt`, `assertequals`?**
+  _High betweenness centrality (0.122) - this node is a cross-community bridge._
+- **What connects `Idle`, `Reading`, `Checking` to the rest of the system?**
+  _54 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `MainActivity.kt` be split into smaller, more focused modules?**
-  _Cohesion score 0.08901515151515152 - nodes in this community are weakly interconnected._
-- **Why does `Backup` connect `Backup` to `MainActivity.kt`, `Entities.kt`, `EditorScreen.kt`, `AppGraph`, `.items`, `SyncLogic.kt`, `Onboarding.kt`, `Backup.kt`, `.push`, `GitHub.kt`?**
-  _High betweenness centrality (0.068) - this node is a cross-community bridge._
+  _Cohesion score 0.05263157894736842 - nodes in this community are weakly interconnected._
+- **Why does `BlockEntity` connect `TextEntity` to `.encode`, `IdeaWidget.kt`, `LibraryScreen.kt`, `EditorScreen.kt`, `SyncTest`, `EditorViewModel.kt`, `SyncLogic.kt`, `TextDao`, `ShareInstruScreen.kt`, `Backup.kt`, `assertequals`, `EditorViewModelTest.kt`, `ColorNoteImport`, `DiffView`?**
+  _High betweenness centrality (0.067) - this node is a cross-community bridge._
 - **Should `steps` be split into smaller, more focused modules?**
-  _Cohesion score 0.062388591800356503 - nodes in this community are weakly interconnected._
-- **Why does `TextEntity` connect `TextEntity` to `Entities.kt`, `LibraryScreen.kt`, `HistoryScreen.kt`, `EditorViewModel`, `BackupDao`, `SyncLogic.kt`, `TextDao`, `rememberReducedMotion`, `Backup.kt`, `QuickIdeaActivity.kt`, `ColorNoteImport`?**
-  _High betweenness centrality (0.065) - this node is a cross-community bridge._
+  _Cohesion score 0.04756871035940803 - nodes in this community are weakly interconnected._
+- **Why does `Backup` connect `Backup` to `MainActivity.kt`, `TextEntity`, `BeatMeter`, `AudioViewModel.kt`, `EditorScreen.kt`, `HistoryScreen.kt`, `AppGraph`, `TextDao`, `Backup.kt`, `EditorViewModelTest.kt`, `.push`, `DiffView`?**
+  _High betweenness centrality (0.055) - this node is a cross-community bridge._
+- **Should `LibraryScreen.kt` be split into smaller, more focused modules?**
+  _Cohesion score 0.042986425339366516 - nodes in this community are weakly interconnected._

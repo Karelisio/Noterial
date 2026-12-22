@@ -85,6 +85,14 @@ class MarkdownCodecTest {
     }
 
     @Test
+    fun linesOutsideABlockAreKept() {
+        val (_, b) = MarkdownCodec.decode("---\nid: t-1\ncreated: hier\n---\n\nUne rime oubliée\n\n## Refrain\nla la\n")
+        assertEquals(listOf("VRAC" to "Une rime oubliée", "REFRAIN" to "la la"), b.map { it.type to it.content })
+        assertEquals(listOf(0, 1), b.map { it.position })
+        assertEquals("Juste du texte", MarkdownCodec.decode("---\nid: t-1\n---\nJuste du texte\n").second.single().content)
+    }
+
+    @Test
     fun handWrittenAndCrlf() {
         val (t, b) = MarkdownCodec.decode("---\r\ntitle: Brouillon\r\n---\r\n\r\n## refrain\r\nla la\r\n")
         assertEquals("Brouillon", t.title)

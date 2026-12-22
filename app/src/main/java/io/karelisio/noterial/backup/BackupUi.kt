@@ -3,11 +3,11 @@ package io.karelisio.noterial.backup
 import androidx.annotation.Keep
 import androidx.compose.ui.platform.LocalView
 import io.karelisio.noterial.ui.OnChange
-import io.karelisio.noterial.ui.click
 import io.karelisio.noterial.ui.confirm
 import io.karelisio.noterial.ui.reject
 import android.content.Intent
 import android.text.format.DateUtils
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -33,7 +33,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
@@ -69,7 +68,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
@@ -78,7 +76,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -114,7 +111,7 @@ enum class ConnectStep(val title: String) {
     TOKEN("Crée un jeton d'accès"),
     PASTE("Colle le jeton"),
     CHOOSE("Choisis le dépôt"),
-    RECOVER("Récupère et envoie"),
+    RECOVER("Synchronise"),
 }
 
 data class RepoItem(val name: String, val private: Boolean)
@@ -127,12 +124,7 @@ class GitHubConnectViewModel(start: ConnectStep) : ViewModel() {
     var selected by mutableStateOf<String?>(null)
     var busy by mutableStateOf(false)
     var error by mutableStateOf<String?>(null)
-    var scan by mutableStateOf<RemoteScan?>(null)
-    var localCount by mutableIntStateOf(0)
-    var recover by mutableStateOf(true)
-    var sendAll by mutableStateOf(true)
     var done by mutableStateOf(false)
-    private var repo = ""
 
     init {
         // Changer de dépôt : le jeton enregistré sert directement.
@@ -174,32 +166,29 @@ class GitHubConnectViewModel(start: ConnectStep) : ViewModel() {
         val name = manual.text.trim().toString().removePrefix("https://github.com/").trim('/').ifEmpty { selected.orEmpty() }
         if (!Regex("[\\w.-]+/[\\w.-]+").matches(name)) throw IllegalStateException("Choisis un dépôt, ou écris-le sous la forme compte/dépôt.")
         val gh = gh()
-        val same = withContext(Dispatchers.IO) {
+        withContext(Dispatchers.IO) {
             val r = gh.get("/repos/$name") as JSONObject
             if (!r.optBoolean("private")) throw IllegalStateException("Ce dépôt est public : tout le monde pourrait lire tes textes. Choisis un dépôt privé.")
-            repo = r.getString("full_name")
+            val repo = r.getString("full_name")
             Backup.checkWrite(gh, repo, r.getString("default_branch"))
-            val same = repo == Backup.state.value.repo
-            if (!same) scan = Backup.scan(gh, repo)
             Backup.connect(token.text.trim().toString(), repo)
-            localCount = AppGraph.backup.liveCount()
-            same
         }
-        // Même dépôt (jeton remplacé) : rien à fusionner, l'envoi reprend.
-        if (same || (scan?.texts.isNullOrEmpty() && localCount == 0)) finish() else step = ConnectStep.RECOVER
+        Backup.sendNow() // hors de l'écran : le quitter n'interrompt pas la récupération
+        step = ConnectStep.RECOVER
     }
 
-    fun finish() = work {
-        val s = scan
-        if (recover && s != null && s.texts.isNotEmpty()) withContext(Dispatchers.IO) { Backup.mergeFrom(gh(), repo, s) }
-        if (sendAll || s == null) Backup.sendNow()
-        done = true
-    }
+    /** Jeton trop large : il ouvrirait plus que le dépôt des textes s'il fuitait. Null si tout va bien. */
+    val tokenWarning
+        get() = when {
+            !token.text.trim().startsWith("github_pat_") -> "Ce jeton donne accès à tout ton compte GitHub. Mieux vaut un jeton « fine-grained » limité à un seul dépôt (étape 2)."
+            repos.count { it.private } > 1 -> "Ce jeton ouvre ${repos.count { it.private }} dépôts privés. Mieux vaut le limiter à celui de tes textes (« Only select repositories »)."
+            else -> null
+        }
 }
 
 /**
  * Connexion guidée à GitHub, réutilisable (Réglages, accueil) : dépôt privé, jeton fine-grained,
- * choix du dépôt vérifié (privé, écriture), puis récupération des textes déjà présents. [onDone] une fois connecté.
+ * choix du dépôt vérifié (privé, écriture), puis première synchro. [onDone] une fois connecté.
  */
 @Composable
 fun GitHubConnectFlow(onDone: () -> Unit, modifier: Modifier = Modifier, start: ConnectStep = ConnectStep.REPO) {
@@ -355,7 +344,7 @@ private fun ErrorCard(error: String?) {
 private fun PasteStep(vm: GitHubConnectViewModel) {
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
-    Illustrated(Icons.Rounded.ContentPaste, "Le jeton reste chiffré sur ce téléphone et ne sert qu'à envoyer tes textes vers ton dépôt.")
+    Illustrated(Icons.Rounded.ContentPaste, "Le jeton reste chiffré sur ce téléphone et ne sert qu'à synchroniser tes textes avec ton dépôt.")
     OutlinedSecureTextField(
         state = vm.token,
         modifier = Modifier.fillMaxWidth(),
@@ -376,6 +365,14 @@ private fun PasteStep(vm: GitHubConnectViewModel) {
 @Composable
 private fun ChooseStep(vm: GitHubConnectViewModel) {
     Illustrated(Icons.Rounded.Inventory2, "Voici les dépôts que ce jeton peut ouvrir. Choisis un dépôt privé : l'appli vérifie qu'elle peut y écrire.")
+    vm.tokenWarning?.let {
+        Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.tertiaryContainer) {
+            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.LockOpen, null, tint = MaterialTheme.colorScheme.onTertiaryContainer)
+                Text(it, Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onTertiaryContainer)
+            }
+        }
+    }
     if (vm.repos.isEmpty() && !vm.busy) Text(
         "Aucun dépôt visible avec ce jeton : vérifie « Only select repositories », ou écris le dépôt ci-dessous.",
         style = MaterialTheme.typography.bodyMedium,
@@ -411,31 +408,25 @@ private fun TextFieldState.clearText() = edit { replace(0, length, "") }
 
 @Composable
 private fun RecoverStep(vm: GitHubConnectViewModel) {
-    val found = vm.scan?.texts?.size ?: 0
-    Illustrated(Icons.AutoMirrored.Rounded.MergeType, "Rien n'est écrasé : si un texte existe des deux côtés avec des différences, les deux versions sont gardées.")
-    if (found > 0) ToggleRow(
-        "Récupérer $found texte${if (found > 1) "s" else ""} de ce dépôt",
-        "Avec leurs mémos vocaux.",
-        vm.recover,
-    ) { vm.recover = it }
-    if (vm.localCount > 0) ToggleRow(
-        "Envoyer maintenant ${vm.localCount} texte${if (vm.localCount > 1) "s" else ""} de ce téléphone",
-        "L'ancien dépôt, s'il y en avait un, reste intact. Sinon, ils partiront au prochain envoi automatique.",
-        vm.sendAll,
-    ) { vm.sendAll = it }
-    BusyButton("Terminer", vm.busy) { vm.finish() }
-}
-
-@Composable
-private fun ToggleRow(title: String, body: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    val view = LocalView.current
-    Row(Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch) { view.click(); onChange(it) }, verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Switch(checked, null)
+    val state by Backup.state.collectAsStateWithLifecycle()
+    val finished = !state.sending && state.lastSentAt > 0
+    Illustrated(
+        Icons.AutoMirrored.Rounded.MergeType,
+        "Les textes du dépôt arrivent ici, ceux du téléphone partent là-bas. Rien n'est écrasé : un texte changé des deux côtés est gardé en deux versions.",
+    )
+    ErrorCard(state.error)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (!finished && state.error == null) LoadingIndicator(Modifier.size(32.dp))
+        Text(
+            when {
+                state.error != null -> "Pas terminé"
+                finished -> "Tout est synchronisé"
+                else -> "Synchro en cours… ${state.progress.orEmpty()}"
+            },
+            style = MaterialTheme.typography.titleMedium,
+        )
     }
+    Button({ vm.done = true }) { Text(if (finished) "Terminer" else "Continuer en arrière-plan") }
 }
 
 /** Écran plein de la connexion guidée (depuis Réglages › Sauvegarde). */
@@ -470,10 +461,10 @@ fun BackupSettings(onConnect: (ConnectStep) -> Unit) {
                 icon = if (state.repo != null) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
                 title = state.repo ?: "Pas de dépôt connecté",
                 subtitle = when {
-                    state.repo == null -> "Tes textes restent sur ce téléphone. Connecte ton dépôt GitHub privé pour les sauvegarder."
-                    state.sending -> "Envoi en cours…"
-                    state.lastSentAt == 0L -> "Rien d'envoyé pour l'instant"
-                    else -> "Dernier envoi ${relative(state.lastSentAt)}"
+                    state.repo == null -> "Tes textes restent sur ce téléphone. Connecte ton dépôt GitHub privé pour les sauvegarder et les retrouver sur un autre."
+                    state.sending -> "Synchro en cours… ${state.progress.orEmpty()}"
+                    state.lastSentAt == 0L -> "Pas encore synchronisé"
+                    else -> "Dernière synchro ${relative(state.lastSentAt)}"
                 },
             ) { SaveStatusChip(state.status, Modifier.padding(top = 4.dp).offset(x = (-8).dp)) }
             ErrorCard(state.error)
@@ -496,7 +487,7 @@ fun BackupSettings(onConnect: (ConnectStep) -> Unit) {
                     Button({ onConnect(ConnectStep.REPO) }) { Text("Connecter GitHub") }
                 } else {
                     if (state.tokenRefused) Button({ onConnect(ConnectStep.PASTE) }) { Text("Remplacer le jeton") }
-                    else FilledTonalButton(Backup::sendNow, enabled = !state.sending) { Text("Envoyer maintenant") }
+                    else FilledTonalButton(Backup::sendNow, enabled = !state.sending) { Text("Synchroniser") }
                     OutlinedButton({ onConnect(ConnectStep.CHOOSE) }) { Text("Changer de dépôt") }
                     TextButton({ confirmDisconnect = true }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("Déconnecter") }
                 }
@@ -533,6 +524,18 @@ fun LocalCopySettings() {
         val name = DocumentFile.fromTreeUri(context, uri)?.name ?: "Dossier choisi"
         AppGraph.scope.launch { Backup.setCopyFolder(uri.toString(), name) }
     }
+    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
+        AppGraph.scope.launch {
+            val message = try {
+                val n = Backup.importFolder(uri)
+                if (n == 0) "Rien de nouveau dans ce dossier." else "$n texte${if (n > 1) "s" else ""} récupéré${if (n > 1) "s" else ""}."
+            } catch (e: Exception) {
+                e.message ?: "Dossier illisible."
+            }
+            withContext(Dispatchers.Main) { Toast.makeText(context.applicationContext, message, Toast.LENGTH_LONG).show() }
+        }
+    }
     SettingsCard {
         Header(
             icon = Icons.Outlined.Folder,
@@ -547,6 +550,7 @@ fun LocalCopySettings() {
         StepActions {
             FilledTonalButton({ picker.launch(null) }) { Text(if (state.copyFolder == null) "Choisir un dossier" else "Changer de dossier") }
             if (state.copyFolder != null) TextButton({ AppGraph.scope.launch { Backup.clearCopyFolder() } }) { Text("Arrêter la copie") }
+            TextButton({ importer.launch(null) }) { Text("Récupérer depuis un dossier") }
         }
     }
 }

@@ -19,7 +19,7 @@ import javax.crypto.spec.GCMParameterSpec
 class GitHubError(val code: Int, message: String) : IOException(message)
 
 /** Appels REST GitHub, minimaux (HttpURLConnection). */
-class GitHub(private val token: String) {
+open class GitHub(private val token: String) {
 
     fun get(path: String): Any = call("GET", path, null)
     fun post(path: String, body: JSONObject) = call("POST", path, body) as JSONObject
@@ -35,7 +35,7 @@ class GitHub(private val token: String) {
     fun blob(repo: String, sha: String): ByteArray =
         Base64.decode((get("/repos/$repo/git/blobs/$sha") as JSONObject).getString("content"), Base64.DEFAULT)
 
-    private fun call(method: String, path: String, body: JSONObject?): Any {
+    protected open fun call(method: String, path: String, body: JSONObject?): Any {
         val c = URL("https://api.github.com$path").openConnection() as HttpURLConnection
         try {
             c.requestMethod = method // l'implémentation Android (OkHttp) accepte PATCH, contrairement à celle du JDK

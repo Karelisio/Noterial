@@ -1,5 +1,7 @@
 package io.karelisio.noterial.ui
 
+import androidx.compose.material.icons.rounded.CloudSync
+import androidx.compose.material.icons.rounded.ErrorOutline
 import android.provider.Settings
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
@@ -112,9 +114,9 @@ fun Modifier.cascade(index: Int): Modifier {
     }
 }
 
-enum class SaveStatus { SAVED, PENDING, SENT, ERROR }
+enum class SaveStatus { SAVED, PENDING, SYNCING, SENT, ERROR, UNSAVED }
 
-/** Indicateur discret d'état de sauvegarde (branché sur la sauvegarde GitHub au jalon 3). */
+/** Indicateur discret d'état de sauvegarde . */
 @Composable
 fun SaveStatusChip(status: SaveStatus, modifier: Modifier = Modifier) {
     val motion = MaterialTheme.motionScheme
@@ -127,10 +129,12 @@ fun SaveStatusChip(status: SaveStatus, modifier: Modifier = Modifier) {
         val (icon, label) = when (s) {
             SaveStatus.SAVED -> Icons.Rounded.Check to "Enregistré"
             SaveStatus.PENDING -> Icons.Rounded.CloudUpload to "En attente"
+            SaveStatus.SYNCING -> Icons.Rounded.CloudSync to "Synchro…"
             SaveStatus.SENT -> Icons.Rounded.CloudDone to "Sauvegardé"
             SaveStatus.ERROR -> Icons.Rounded.CloudOff to "Erreur de sauvegarde"
+            SaveStatus.UNSAVED -> Icons.Rounded.ErrorOutline to "Non enregistré : téléphone plein"
         }
-        val color = if (s == SaveStatus.ERROR) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+        val color = if (s == SaveStatus.ERROR || s == SaveStatus.UNSAVED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
         Row(Modifier.semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null, Modifier.size(16.dp), tint = color)
             Text(label, Modifier.padding(start = 4.dp), color = color, style = MaterialTheme.typography.labelMedium)

@@ -35,12 +35,14 @@ class RhymeEngineTest {
         assertNull(RhymeEngine.key("t"))
     }
 
+    private fun syllables(line: String) = RhymeEngine.analyze(mapOf("b" to line), ph).syllables.getValue("b").single()
+
     @Test fun syllabesDeVersInventes() {
-        assertEquals(8, ph.syllables("Je pose mes rimes sur le béton"))
-        assertEquals(9, ph.syllables("Je cours devant tout le peloton"))
-        assertEquals(7, ph.syllables("La nuit tombe sur mon quartier"))
-        assertEquals(5, ph.syllables("l'amour, la plume, l'encre…")) // élisions : « l' » n'ajoute pas de syllabe
-        assertEquals(0, ph.syllables("  — 123 —"))
+        assertEquals(8, syllables("Je pose mes rimes sur le béton"))
+        assertEquals(9, syllables("Je cours devant tout le peloton"))
+        assertEquals(7, syllables("La nuit tombe sur mon quartier"))
+        assertEquals(5, syllables("l'amour, la plume, l'encre…")) // élisions : « l' » n'ajoute pas de syllabe
+        assertEquals(0, syllables("  — 123 —"))
     }
 
     @Test fun motsAbsentsDeLexique() {

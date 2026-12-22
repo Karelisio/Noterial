@@ -1,5 +1,6 @@
 package io.karelisio.noterial.audio
 
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.material3.WavyProgressIndicatorDefaults
 import androidx.compose.ui.platform.LocalView
 import io.karelisio.noterial.ui.OnChange
@@ -108,6 +109,10 @@ private fun Recorder(blockId: String, audio: AudioViewModel, onBeforeRecord: () 
     var withInstru by rememberSaveable { mutableStateOf(false) }
     var denied by remember { mutableStateOf(false) }
     val view = LocalView.current
+    DisposableEffect(recording) { // écran éteint = prise coupée
+        view.keepScreenOn = recording
+        onDispose { view.keepScreenOn = false }
+    }
     OnChange(audio.recordError) { if (it) view.reject() }
     fun start() {
         onBeforeRecord()

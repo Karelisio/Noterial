@@ -57,7 +57,7 @@ data class RecentInstru(val uri: String, val title: String)
 data class TitledBlock(val title: String, val content: String)
 
 /**
- * État de sauvegarde d'un texte : chemin et sha du blob envoyés sur GitHub, puis écrits dans la copie locale.
+ * État de sauvegarde d'un texte : chemin et sha du blob au dernier échange avec GitHub, puis écrits dans la copie locale.
  * Pas de clé étrangère : la ligne survit à la suppression définitive du texte pour que son fichier soit retiré.
  */
 @Entity(tableName = "sync")
@@ -68,6 +68,10 @@ data class SyncEntity(
     val copyPath: String? = null,
     val copySha: String? = null,
 )
+
+/** Mémo présent des deux côtés au dernier échange avec GitHub : dit si un mémo absent d'un côté y est nouveau ou effacé. */
+@Entity(tableName = "memo_sync", primaryKeys = ["textId", "name"])
+data class MemoSyncEntity(val textId: String, val name: String)
 
 /** Version d'un texte pour l'historique : Markdown complet. */
 @Entity(

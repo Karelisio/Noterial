@@ -27,9 +27,6 @@ class Phonetizer(private val lexicon: (String) -> String?) {
         return memo.getOrPut(w) { lexicon(w) ?: compound(w) }
     }
 
-    /** Syllabes parlées d'une ligne : somme des syllabes de chaque mot (e muet final non compté). */
-    fun syllables(line: String) = WORD.findAll(line).sumOf { syllableCount(phon(it.value)) }
-
     private fun compound(w: String): String {
         ELISION.matchEntire(w)?.let { m -> return ELIDED.getValue(m.groupValues[1]) + phon(m.groupValues[2]) }
         if ('-' in w || '\'' in w) return w.split('-', '\'').joinToString("") { phon(it) }
